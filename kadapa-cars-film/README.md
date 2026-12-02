@@ -38,3 +38,7 @@ ffmpeg -i base.mp4 -i overlay.mov -i mix.wav -filter_complex "[0:v][1:v]overlay=
   -map "[v]" -map 2:a -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 320k -shortest KadapaCars_BrandFilm_9x16.mp4
 ```
 Requires Playwright's Chromium, Mesa llvmpipe, ffmpeg, numpy/scipy/soundfile.
+
+## Second deliverable: `KadapaCars_Spot_9x16.mp4` (25 s, reference-style spot)
+Built after the client shared a dark, glow-driven motion-graphics reference. Structure: light trail draws the K mark → wordmark · the real kadapacars.com mobile site inside a 3D-tilted phone (hero, scroll to the fleet card, tap) · real site sections fan out, the fleet card's button is pressed and the site's real pre-filled WhatsApp booking message appears · glowing route map Kadapa → Horsley Hills · the site's Ertiga image isolated and lit with a paint sheen and light swooshes · kinetic typography "Your drive. Your time. / Your freedom." with streak underlines · logo + kadapacars.com + WhatsApp number.
+Source in `source/spot/`: `spot.html` (whole film as a function of time: canvas light trails, sparks, map; DOM phone/cards/type), `render.js` (frame renderer), `spot_audio.py` (original 120 BPM score + whooshes/impacts/UI, mastered to −14 LUFS / −1 dBTP), `grab2.js` (captures the live site), `site/` (captures + the cut-out car made with rembg). Final grade/bloom is an ffmpeg chain (planar RGB highlights → gaussian → screen blend).

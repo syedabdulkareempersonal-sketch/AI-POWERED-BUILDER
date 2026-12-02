@@ -1,0 +1,372 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Inter;src:url(./fonts/inter-latin-800-normal.woff2);font-weight:800}
+@font-face{font-family:Inter;src:url(./fonts/inter-latin-700-normal.woff2);font-weight:700}
+@font-face{font-family:Inter;src:url(./fonts/inter-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:Inter;src:url(./fonts/inter-latin-300-normal.woff2);font-weight:300}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:transparent;font-family:Inter,sans-serif;color:#fff}
+#bg,#fx{position:absolute;left:0;top:0;width:1080px;height:1920px}
+#fx{pointer-events:none;z-index:50}
+.layer{position:absolute;left:0;top:0;width:1080px;height:1920px;z-index:10}
+.abs{position:absolute}
+.hidden{display:none}
+/* logo */
+#logo{left:0;right:0;top:0;height:1920px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:54px}
+#mark{width:230px;height:230px}
+#word{font-weight:800;font-size:96px;letter-spacing:.06em;text-shadow:0 0 30px rgba(255,190,140,.35),0 0 80px rgba(255,140,80,.25)}
+#sub{font-weight:500;font-size:28px;letter-spacing:.42em;text-transform:uppercase;color:#f0c9b2;opacity:.9}
+/* phone */
+#phoneWrap{left:0;top:0;width:1080px;height:1920px;perspective:2200px;perspective-origin:50% 45%}
+#phone{position:absolute;left:300px;top:500px;width:480px;height:980px;border-radius:72px;background:#0a0a0c;border:3px solid #2a2a2e;box-shadow:0 0 0 2px #0a0a0c,0 40px 120px rgba(0,0,0,.7),0 0 140px rgba(255,120,60,.55),inset 0 0 0 1px rgba(255,255,255,.06);transform-style:preserve-3d;overflow:hidden}
+#phone .island{position:absolute;left:50%;top:22px;width:130px;height:36px;margin-left:-65px;border-radius:20px;background:#000;z-index:3}
+#phone .url{position:absolute;left:0;right:0;top:0;height:124px;background:#f7f4ee;z-index:2;display:flex;align-items:flex-end;justify-content:center;padding-bottom:14px;border-bottom:1px solid #e3ded4}
+#phone .url .pill{width:380px;height:50px;border-radius:25px;background:#e9e5dc;display:flex;align-items:center;justify-content:center;gap:10px;font-size:21px;font-weight:500;color:#333;letter-spacing:.01em}
+#phone .url .pill svg{opacity:.7}
+#screen{position:absolute;left:0;right:0;top:124px;bottom:0;overflow:hidden;background:#f7f4ee}
+#page{position:absolute;left:0;top:0;width:474px}
+#page img{display:block;width:474px;height:auto}
+#tap{position:absolute;width:40px;height:40px;border-radius:50%;background:rgba(182,70,28,.35);border:3px solid rgba(255,255,255,.9);opacity:0;z-index:4}
+/* cards (real site sections) */
+.card{position:absolute;border-radius:26px;overflow:hidden;background:#f7f4ee;border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 40px rgba(182,70,28,.15);opacity:0}
+.card img{display:block;width:100%;height:auto}
+#hero{position:absolute;left:260px;top:560px;width:560px;border-radius:34px;background:#f7f4ee;border:1px solid rgba(255,255,255,.14);box-shadow:0 40px 120px rgba(0,0,0,.7),0 0 60px rgba(182,70,28,.25);opacity:0;overflow:hidden;z-index:5}
+#hero img{display:block;width:560px;height:auto}
+#press{position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(182,70,28,0);pointer-events:none}
+#wa{position:absolute;left:150px;top:1180px;width:780px;border-radius:30px;background:#0b141a;border:1px solid rgba(255,255,255,.08);box-shadow:0 40px 120px rgba(0,0,0,.7),0 0 60px rgba(37,211,102,.18);opacity:0;z-index:6;padding:22px 24px 24px}
+#wa .h{display:flex;align-items:center;gap:14px;font-size:21px;font-weight:700;color:#e9edef;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.08)}
+#wa .h i{width:40px;height:40px;border-radius:50%;background:#25D366;display:inline-flex;align-items:center;justify-content:center}
+#wa .bub{margin-top:18px;margin-left:auto;max-width:640px;background:#005c4b;color:#e9edef;border-radius:18px;border-top-right-radius:4px;padding:16px 18px;font-size:19px;line-height:1.38;font-weight:400;white-space:pre-line}
+#wa .bub b{font-weight:700}
+#wa .st{display:flex;justify-content:flex-end;gap:8px;font-size:14px;color:#8fb3a8;margin-top:8px}
+/* car stage */
+#carStage{left:0;top:0;width:1080px;height:1920px;opacity:0}
+#carImg,#carSheen{position:absolute;left:40px;top:740px;width:1000px;height:667px;transform-origin:50% 60%}
+#carImg img{display:block;width:1000px;height:667px}
+#carSheen{-webkit-mask:url(./site/ertiga_cut.png) center/1000px 667px no-repeat;mask:url(./site/ertiga_cut.png) center/1000px 667px no-repeat;background:linear-gradient(105deg,transparent 44%,rgba(255,235,210,.55) 50%,transparent 56%);background-size:300% 100%;mix-blend-mode:screen}
+#carShadow{position:absolute;left:190px;top:1350px;width:700px;height:100px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(0,0,0,.9),rgba(0,0,0,0) 70%);transform-origin:50% 50%}
+#carGlow{position:absolute;left:0;top:900px;width:1080px;height:800px;background:radial-gradient(ellipse at 50% 60%,rgba(255,130,60,.35),rgba(255,120,50,.08) 45%,transparent 70%)}
+/* map */
+#mapWrap{left:0;top:0;width:1080px;height:1920px;perspective:2000px;perspective-origin:50% 30%}
+#map{position:absolute;left:-200px;top:300px;width:1480px;height:1500px;transform-origin:50% 60%}
+.pin{position:absolute;display:flex;flex-direction:column;align-items:center;gap:8px;opacity:0;transform:translate(-50%,-100%)}
+.pin .dot{width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 0 0 6px rgba(182,70,28,.55),0 0 30px rgba(255,150,90,.9)}
+.pin .lb{font-size:26px;font-weight:700;letter-spacing:.02em;text-shadow:0 2px 14px rgba(0,0,0,.9);white-space:nowrap}
+#trip{position:absolute;left:90px;top:250px;width:900px;border-radius:30px;background:rgba(14,15,18,.9);border:1px solid rgba(255,255,255,.08);padding:28px 34px;opacity:0;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+#trip .k{font-size:16px;letter-spacing:.3em;text-transform:uppercase;color:#d9a383;font-weight:500}
+#trip .v{font-size:40px;font-weight:800;margin-top:6px}
+#trip .bar{height:6px;border-radius:3px;background:#24262b;margin-top:22px;overflow:hidden}
+#trip .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b6461c,#ffb27a);box-shadow:0 0 18px #ff9b5a}
+#trip .row{display:flex;justify-content:space-between;font-size:17px;color:#9a9a9a;margin-top:12px;font-weight:300}
+/* car caption */
+#carcap{left:0;right:0;top:1560px;text-align:center;opacity:0}
+#carcap .a{font-size:22px;letter-spacing:.42em;text-transform:uppercase;color:#f0c9b2;font-weight:500}
+#carcap .b{font-size:54px;font-weight:800;margin-top:10px;letter-spacing:-.01em}
+/* typography */
+.kin{position:absolute;left:0;right:0;text-align:center;font-weight:800;font-size:112px;letter-spacing:-.025em;line-height:1.02}
+.kin span{display:inline-block;opacity:0;filter:blur(14px);transform:translateY(30px);text-shadow:0 0 40px rgba(255,190,140,.3)}
+#end{left:0;right:0;top:0;height:1920px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px;opacity:0}
+#end .mk{width:170px;height:170px}
+#end .w{font-weight:800;font-size:84px;letter-spacing:.06em;text-shadow:0 0 30px rgba(255,190,140,.35)}
+#end .c{font-size:28px;font-weight:300;letter-spacing:.06em;color:#dcdcdc;text-align:center;line-height:1.7;margin-top:10px}
+#end .c b{font-weight:700;color:#fff}
+</style></head><body>
+<canvas id="bg" width="1080" height="1920"></canvas>
+
+<div class="layer" id="logo">
+  <svg id="mark" viewBox="0 0 64 64"><rect id="markbg" x="1" y="1" width="62" height="62" rx="17" fill="#b6461c"/><path id="markpath" d="M18 16v33M20 37l24-22M28 30l19 19" fill="none" stroke="#f5f1e9" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+  <div id="word">KADAPA CARS</div>
+  <div id="sub">Self-drive car rental · Kadapa</div>
+</div>
+
+<div class="layer" id="phoneWrap">
+  <div id="phone">
+    <div class="island"></div>
+    <div class="url"><div class="pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2.4"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>kadapacars.com</div></div>
+    <div id="screen"><div id="page"><img src="./site/phone_page.png"></div></div>
+    <div id="tap"></div>
+  </div>
+</div>
+
+<div class="layer" id="cards">
+  <div class="card" data-i="0" style="width:470px"><img src="./site/card_how.png"></div>
+  <div class="card" data-i="1" style="width:470px"><img src="./site/card_dest.png"></div>
+  <div class="card" data-i="2" style="width:380px"><img src="./site/card_faq.png"></div>
+  <div id="hero"><img src="./site/card_fleet.png"><div id="press"></div></div>
+  <div id="wa"><div class="h"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 12 12 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg></i>Kadapa Cars · +91 95156 24770</div>
+    <div class="bub">Hello Kadapa Cars! I'd like to book the Maruti Suzuki Ertiga VXI.
+<b>Vehicle:</b> Maruti Suzuki Ertiga VXI · Petrol · 2026 · White
+<b>Rental type:</b> Self-drive
+<b>Collection:</b> Vehicle collection in Kadapa by appointment.
+Please confirm availability and share the price and rental terms. Thank you!</div>
+    <div class="st"><span id="wast">Sending…</span></div></div>
+</div>
+
+<div class="layer" id="mapWrap">
+  <canvas id="map" width="1480" height="1500"></canvas>
+  <div class="pin" id="pinA"><div class="lb">Kadapa</div><div class="dot"></div></div>
+  <div class="pin" id="pinB"><div class="lb">Horsley Hills</div><div class="dot"></div></div>
+  <div id="trip"><div class="k">Your road trip</div><div class="v">Kadapa → Horsley Hills</div><div class="bar"><i id="tripbar"></i></div><div class="row"><span>Keys in hand</span><span>Hill road</span><span>Viewpoint</span></div></div>
+</div>
+
+<div class="layer" id="carStage">
+  <div id="carGlow"></div><div id="carShadow"></div>
+  <div id="carImg"><img src="./site/ertiga_cut.png"></div><div id="carSheen"></div>
+  <div class="abs" id="carcap" style="left:0;right:0;top:1640px;text-align:center"><div class="a" style="font-size:22px;letter-spacing:.42em;text-transform:uppercase;color:#f0c9b2;font-weight:500">Self-drive · Kadapa</div><div class="b" style="font-size:54px;font-weight:800;margin-top:10px;letter-spacing:-.01em">Maruti Suzuki Ertiga VXI</div></div>
+</div>
+
+<div class="layer" id="type">
+  <div class="kin" id="k1" style="top:820px"><span>Your</span> <span>drive.</span></div>
+  <div class="kin" id="k2" style="top:950px"><span>Your</span> <span>time.</span></div>
+  <div class="kin" id="k3" style="top:880px;font-size:128px"><span>Your</span> <span>freedom.</span></div>
+</div>
+
+<div class="layer" id="end">
+  <svg class="mk" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="17" fill="#b6461c"/><path d="M18 16v33M20 37l24-22M28 30l19 19" fill="none" stroke="#f5f1e9" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+  <div class="w">KADAPA CARS</div>
+  <div class="c"><b>kadapacars.com</b><br>WhatsApp <b>+91 95156 24770</b></div>
+</div>
+
+<canvas id="fx" width="1080" height="1920"></canvas>
+
+<script>
+// ---------- utilities ----------
+const W=1080,H=1920,ORANGE='#b6461c';
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const seg=(t,a,b)=>clamp((t-a)/(b-a));           // 0..1 within [a,b]
+const eoc=x=>1-Math.pow(1-x,3), eic=x=>x*x*x, eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const eoe=x=>x>=1?1:1-Math.pow(2,-10*x);
+const eob=x=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)};
+const win=(t,a,b,fi=.4,fo=.4)=>Math.min(seg(t,a,a+fi),1-seg(t,b-fo,b)); // fade window
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const $=id=>document.getElementById(id);
+const bg=$('bg').getContext('2d'), fx=$('fx').getContext('2d'), mapc=$('map').getContext('2d');
+
+// ---------- light-trail paths ----------
+// K route mark strokes in 64-unit space -> scaled to screen around the logo mark (230px, centred at 540, 960-54-? )
+const MARK={cx:540,cy:818,s:230/64}; // mark centre on screen (logo flex layout: mark above word)
+const m2s=(x,y)=>[MARK.cx+(x-32)*MARK.s, MARK.cy+(y-32)*MARK.s];
+const strokes=[[[18,49],[18,16]],[[20,37],[44,15]],[[28,30],[47,49]]];
+// polyline sampler with "flights" between strokes
+function markPath(u){ // u 0..1 -> {p:[x,y], on:bool}
+  const segs=[]; // [len, fn, on]
+  const d=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+  for(let i=0;i<strokes.length;i++){const [a,b]=strokes[i];segs.push([d(a,b),k=>[lerp(a[0],b[0],k),lerp(a[1],b[1],k)],true]);
+    if(i<2){const c=strokes[i+1][0];segs.push([d(b,c)*0.6,k=>[lerp(b[0],c[0],k),lerp(b[1],c[1],k)-Math.sin(k*Math.PI)*6],false])}}
+  const L=segs.reduce((s,q)=>s+q[0],0); let x=u*L;
+  for(const [l,f,on] of segs){if(x<=l){const p=f(l?x/l:0);return {p:m2s(p[0],p[1]),on}} x-=l}
+  const p=segs[segs.length-1][1](1);return {p:m2s(p[0],p[1]),on:true};
+}
+// generic curve from control points (Catmull-Rom)
+function crPath(pts){return u=>{const n=pts.length-1;const x=clamp(u)*n;const i=Math.min(Math.floor(x),n-1);const k=x-i;
+  const p0=pts[Math.max(i-1,0)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(i+2,n)];
+  const f=(a,b,c,d)=>0.5*((2*b)+(-a+c)*k+(2*a-5*b+4*c-d)*k*k+(-a+3*b-3*c+d)*k*k*k);
+  return {p:[f(p0[0],p1[0],p2[0],p3[0]),f(p0[1],p1[1],p2[1],p3[1])],on:true}}}
+const phoneLoop=crPath([[300,1500],[280,1100],[300,520],[540,470],[800,520],[810,1000],[760,1480],[540,1520],[320,1480],[290,1100],[320,560]]);
+const carSwoosh=crPath([[-100,1480],[200,1420],[540,1500],[900,1380],[1200,1300]]);
+const carSwoosh2=crPath([[1200,640],[800,590],[400,680],[100,620],[-120,540]]);
+const underline=crPath([[180,1100],[400,1116],[650,1110],[900,1080]]);
+const underline2=crPath([[200,1040],[450,1058],[700,1052],[900,1020]]);
+
+// draw a glowing trail: path fn, head u, tail length (u units), intensity
+function trail(ctx,path,head,len,a=1,width=10){
+  if(head<=0)return;const N=90;ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';ctx.lineJoin='round';
+  const passes=[[width*5.2,.10*a,'rgba(255,120,50,'],[width*2.2,.28*a,'rgba(255,160,90,'],[width*.9,.9*a,'rgba(255,225,190,'],[width*.35,1*a,'rgba(255,255,255,']];
+  for(const [w,al,col] of passes){
+    let prev=null;
+    for(let i=0;i<=N;i++){const u=head-len*(1-i/N);if(u<0)continue;const q=path(u);const k=i/N;
+      if(!q.on){prev=null;continue}
+      if(prev){ctx.beginPath();ctx.moveTo(prev[0],prev[1]);ctx.lineTo(q.p[0],q.p[1]);ctx.lineWidth=w*(0.25+0.75*k);ctx.strokeStyle=col+(al*k*k)+')';ctx.stroke()}
+      prev=q.p}}
+  // head glow
+  const h=path(Math.min(head,1));if(h.on){const g=ctx.createRadialGradient(h.p[0],h.p[1],0,h.p[0],h.p[1],width*7);g.addColorStop(0,`rgba(255,250,240,${.95*a})`);g.addColorStop(.15,`rgba(255,200,150,${.6*a})`);g.addColorStop(1,'rgba(255,140,60,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(h.p[0],h.p[1],width*7,0,7);ctx.fill()}
+  ctx.restore();
+}
+// sparks emitted from the trail head: deterministic particles
+function sparks(ctx,path,t,t0,t1,rate=90,seed=1,speed=420,life=.7,a=1){
+  if(t<t0)return;const n=Math.floor((Math.min(t,t1)-t0)*rate);ctx.save();ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<n;i++){const r=rng(seed*7919+i);const tb=t0+i/rate;const age=t-tb;if(age<0||age>life)continue;
+    const u=seg(tb,t0,t1);const q=path(u);if(!q.on)continue;const ang=r()*6.283,sp=speed*(0.3+r()),dx=Math.cos(ang)*sp,dy=Math.sin(ang)*sp;
+    const x=q.p[0]+dx*age+ (r()-.5)*4, y=q.p[1]+dy*age+300*age*age; const k=1-age/life;
+    const g=ctx.createRadialGradient(x,y,0,x,y,8);g.addColorStop(0,`rgba(255,240,220,${k*a})`);g.addColorStop(.3,`rgba(255,170,90,${.7*k*a})`);g.addColorStop(1,'rgba(255,120,40,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,8,0,7);ctx.fill();
+    // streak
+    ctx.strokeStyle=`rgba(255,190,120,${.6*k*a})`;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-dx*.04,y-dy*.04);ctx.stroke()}
+  ctx.restore();
+}
+function glow(ctx,x,y,r,a,col=[255,130,60]){if(a<=0)return;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(.5,`rgba(${col},${a*.25})`);g.addColorStop(1,`rgba(${col},0)`);ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)}
+
+// ---------- map (drawn once into offscreen, then composited with camera) ----------
+const MW=1480,MH=1500;const mapBase=document.createElement('canvas');mapBase.width=MW;mapBase.height=MH;
+const A=[380,1180],B=[1040,420]; // Kadapa (south-west) -> Horsley Hills (north-east) in map px
+const route=crPath([A,[470,1120],[520,1000],[640,960],[700,860],[760,760],[850,700],[900,600],[960,520],B]);
+(function buildMap(){const c=mapBase.getContext('2d');const r=rng(42);
+  c.fillStyle='#0a0b0e';c.fillRect(0,0,MW,MH);
+  // contour-ish terrain: soft blobs
+  for(let i=0;i<40;i++){const x=r()*MW,y=r()*MH,rad=120+r()*320;const g=c.createRadialGradient(x,y,0,x,y,rad);g.addColorStop(0,'rgba(60,46,36,.18)');g.addColorStop(1,'rgba(60,46,36,0)');c.fillStyle=g;c.fillRect(x-rad,y-rad,2*rad,2*rad)}
+  // contour lines
+  c.strokeStyle='rgba(255,255,255,.045)';c.lineWidth=1.2;
+  for(let i=0;i<26;i++){c.beginPath();const cx=r()*MW,cy=r()*MH;for(let k=0;k<=64;k++){const a=k/64*6.283;const rad=90+i*9+Math.sin(a*3+i)*25+Math.sin(a*5+cx)*14;const x=cx+Math.cos(a)*rad*1.4,y=cy+Math.sin(a)*rad;k?c.lineTo(x,y):c.moveTo(x,y)}c.stroke()}
+  // minor roads network
+  c.strokeStyle='rgba(255,255,255,.10)';c.lineWidth=2;
+  for(let i=0;i<70;i++){let x=r()*MW,y=r()*MH,a=r()*6.283;c.beginPath();c.moveTo(x,y);for(let k=0;k<30;k++){a+=(r()-.5)*.9;x+=Math.cos(a)*30;y+=Math.sin(a)*30;c.lineTo(x,y)}c.stroke()}
+  // towns
+  for(let i=0;i<120;i++){const x=r()*MW,y=r()*MH;c.fillStyle=`rgba(255,220,180,${.08+r()*.18})`;c.beginPath();c.arc(x,y,1+r()*2.2,0,7);c.fill()}
+  // town blocks near A
+  c.fillStyle='rgba(255,255,255,.07)';for(let i=0;i<160;i++){const x=A[0]+(r()-.5)*260,y=A[1]+(r()-.5)*200;c.fillRect(x,y,6+r()*18,5+r()*12)}
+  // highway (grey) along route
+  c.strokeStyle='rgba(255,255,255,.16)';c.lineWidth=7;c.lineCap='round';c.beginPath();for(let k=0;k<=200;k++){const p=route(k/200).p;k?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])}c.stroke();
+  c.strokeStyle='rgba(0,0,0,.5)';c.lineWidth=2;c.setLineDash([14,12]);c.stroke();c.setLineDash([]);
+})();
+function drawMap(t){ // route progress from 12.2 to 14.6
+  const c=mapc;c.clearRect(0,0,MW,MH);c.drawImage(mapBase,0,0);
+  const prog=eio(seg(t,12.1,14.5));
+  if(prog>0){c.save();c.globalCompositeOperation='lighter';c.lineCap='round';c.lineJoin='round';
+    for(const [w,col] of [[34,'rgba(255,120,50,.10)'],[14,'rgba(255,150,80,.35)'],[6,'rgba(255,215,170,.95)'],[2.5,'rgba(255,255,255,.95)']]){c.beginPath();for(let k=0;k<=200;k++){const u=prog*k/200;const p=route(u).p;k?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])}c.lineWidth=w;c.strokeStyle=col;c.stroke()}
+    const h=route(prog).p;glow(c,h[0],h[1],70,.9,[255,170,100]);c.fillStyle='#fff';c.beginPath();c.arc(h[0],h[1],7,0,7);c.fill();c.restore()}
+  // start glow
+  glow(c,A[0],A[1],110,.35*win(t,11.6,15.2,.5,.3));glow(c,B[0],B[1],110,.45*seg(t,14.3,14.7));
+}
+
+// ---------- scene timing ----------
+// 0-4.3 logo | 4.3-8.6 phone | 8.6-11.6 cards | 11.6-15.2 map | 15.2-19.6 car (external footage) | 19.6-23.2 type | 23.2-25 end
+const logoEl=$('logo'),mark=$('mark'),markbg=$('markbg'),markpath=$('markpath'),word=$('word'),sub=$('sub');
+const phoneWrap=$('phoneWrap'),phone=$('phone'),page=$('page'),tap=$('tap');
+const cardsL=$('cards'),cards=[...document.querySelectorAll('.card')],hero=$('hero'),press=$('press'),wa=$('wa'),wast=$('wast');
+const mapWrap=$('mapWrap'),map=$('map'),pinA=$('pinA'),pinB=$('pinB'),trip=$('trip'),tripbar=$('tripbar');
+const carStage=$('carStage'),carImg=$('carImg'),carSheen=$('carSheen'),carShadow=$('carShadow'),carcap=$('carcap'),kins=[$('k1'),$('k2'),$('k3')],endEl=$('end');
+const show=(el,v)=>el.style.display=v?'':'none';
+const op=(el,v)=>el.style.opacity=v;
+// mark path dash setup
+const pathLen=markpath.getTotalLength();markpath.style.strokeDasharray=pathLen;
+
+function render(t){
+  bg.clearRect(0,0,W,H);fx.clearRect(0,0,W,H);
+  // ambient warm glow (the reference's orange backlight)
+  const amb=(t<4.6?seg(t,1.4,2.6)*(1-seg(t,4.2,4.8)):0)+(t>=4.3&&t<11.9?0.9*win(t,4.3,11.9,.6,.5):0)+(t>=11.4&&t<15.6?.55*win(t,11.4,15.6,.5,.5):0)+(t>=19.2?.8*win(t,19.2,25,.6,1.2):0);
+  bg.fillStyle='#000';bg.fillRect(0,0,W,H);
+  glow(bg,540,t<4.6?900:(t<11.9?1500:(t<15.6?1300:1000)),t<4.6?700:950,.5*amb,[210,95,40]);
+  glow(bg,540,t<4.6?850:1150,320,.26*amb,[255,150,90]);
+  // soft vignette film
+  const v=bg.createRadialGradient(540,960,500,540,960,1300);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.65)');bg.fillStyle=v;bg.fillRect(0,0,W,H);
+
+  // ===== 1. LOGO (0-4.6) =====
+  const inLogo=t<4.9;show(logoEl,inLogo);
+  if(inLogo){
+    const draw=seg(t,0.45,1.95);        // trail draws the mark
+    const head=eio(draw);
+    // mark reveal: dash offset follows head on the actual svg path (approx: same proportion)
+    const onFrac=clamp((head-0.0)*1.0);
+    markpath.style.strokeDashoffset=pathLen*(1-onFrac);
+    markpath.style.opacity=seg(t,0.5,0.7);
+    markbg.style.opacity=eoc(seg(t,1.95,2.35));
+    const pop=t>1.95?1+0.06*Math.sin(Math.min(seg(t,1.95,2.5),1)*Math.PI):1;
+    const z=1+0.035*seg(t,2.2,4.6);     // slow push-in
+    const outK=seg(t,4.1,4.7);         // defocus out
+    logoEl.style.transform=`translateY(${-140*eic(outK)}px) scale(${pop*z*(1+0.25*eic(outK))})`;
+    logoEl.style.filter=`blur(${22*eic(outK)}px)`;
+    logoEl.style.opacity=1-eic(outK);
+    mark.style.opacity=1;
+    word.style.opacity=eoc(seg(t,2.15,2.75));word.style.transform=`translateY(${24*(1-eoc(seg(t,2.15,2.9)))}px)`;word.style.letterSpacing=`${lerp(.22,.06,eoe(seg(t,2.15,3.1)))}em`;
+    sub.style.opacity=.9*eoc(seg(t,2.7,3.3));
+    // light sweep across the word
+    if(t>2.9&&t<4.2){const k=seg(t,2.9,4.0);const x=lerp(120,960,eio(k));bg.save();bg.globalCompositeOperation='lighter';glow(bg,x,1000,120,.25*Math.sin(k*Math.PI),[255,200,150]);bg.restore()}
+    // trail & sparks
+    if(t<2.6){const a=1-seg(t,2.05,2.55);trail(fx,markPath,head,0.22,a,9);sparks(fx,markPath,t,0.45,1.95,110,3,520,.75,a);
+      if(t<0.5){const p=markPath(0).p;glow(fx,p[0],p[1],60,seg(t,0.1,0.45),[255,200,150])}}
+    // burst at completion
+    if(t>1.95&&t<2.7){const k=seg(t,1.95,2.7);const p=m2s(47,49);const r=rng(99);fx.save();fx.globalCompositeOperation='lighter';for(let i=0;i<40;i++){const a=r()*6.283,s=200+r()*500;const x=p[0]+Math.cos(a)*s*k,y=p[1]+Math.sin(a)*s*k+250*k*k;fx.fillStyle=`rgba(255,200,140,${(1-k)*.9})`;fx.beginPath();fx.arc(x,y,2.2*(1-k)+.5,0,7);fx.fill()}fx.restore();glow(fx,p[0],p[1],260,(1-k)*.7,[255,170,100])}
+  }
+
+  // ===== 2. PHONE (4.3-8.9): the real kadapacars.com, mobile =====
+  const inPhone=t>=4.3&&t<9.3;show(phoneWrap,inPhone);
+  if(inPhone){
+    const k=eoe(seg(t,4.3,5.3));const out=seg(t,8.5,9.2);
+    const rx=lerp(28,7,k)-2*eic(out),ry=lerp(-16,-5,k),ty=lerp(820,0,k)-120*eic(out),sc=lerp(.9,1,k)*(1-.22*eic(out));
+    phone.style.transform=`translateY(${ty}px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${sc})`;
+    phone.style.opacity=(1-eic(out)*.6);phone.style.filter=`blur(${8*eic(out)}px)`;
+    // scroll: hold the hero, then glide down to the fleet card (css px * 1.215)
+    const S=1.215;const scroll=lerp(0,1125,eio(seg(t,5.7,7.3)))*S;page.style.transform=`translateY(${-scroll}px)`;
+    // tap on "View car & check dates" (css 38..353 x 1670..1716) at 7.95
+    const tk=seg(t,7.9,8.35);const bx=(38+157)*S,by=(1670+23)*S-scroll+124;
+    tap.style.left=(bx-20)+'px';tap.style.top=(by-20)+'px';tap.style.opacity=Math.sin(Math.PI*tk);tap.style.transform=`scale(${1+1.6*tk})`;
+    if(t>4.6&&t<8.6){const h=seg(t,4.6,8.6)*1.0;const a=win(t,4.6,8.6,.4,.6);trail(fx,phoneLoop,h,0.16,a*.9,7);sparks(fx,phoneLoop,t,4.8,8.3,30,7,260,.8,a*.7)}
+  }
+
+  // ===== 3. CARDS (8.6-11.8): real site sections + the real WhatsApp booking message =====
+  const inCards=t>=8.6&&t<12.0;show(cardsL,inCards);
+  if(inCards){
+    const out=seg(t,11.35,11.9);
+    const pos=[[20,300,-7],[600,1560,6],[-40,1250,5]];
+    cards.forEach((c,i)=>{const k=eob(seg(t,8.7+i*.14,9.4+i*.14));const [x,y,r]=pos[i];c.style.left=x+'px';c.style.top=y+'px';c.style.opacity=clamp(k)*(1-eic(out));
+      const fl=Math.sin(t*1.3+i)*6;c.style.transform=`translate(${(1-k)*(540-x-200)*.6}px,${(1-k)*(960-y)*.6+fl}px) rotate(${r*k}deg) scale(${.6+.4*k})`;c.style.filter=`blur(${(1-k)*6+eic(out)*10}px)`});
+    const hk=eob(seg(t,8.6,9.4));const waUp=eic(seg(t,10.7,11.1));
+    hero.style.opacity=clamp(hk)*(1-eic(out));hero.style.transform=`translateY(${(1-hk)*320-waUp*260}px) scale(${.86+.14*hk-.1*waUp}) rotateX(${(1-hk)*18}deg)`;hero.style.filter=`blur(${(1-clamp(hk))*8+eic(out)*10+waUp*3}px)`;
+    // button press on the real card button (bottom orange button of the fleet card)
+    const pr=Math.sin(Math.PI*seg(t,10.35,10.65));press.style.background=`rgba(255,255,255,${.22*pr})`;
+    if(t>10.3&&t<10.9){const kk=seg(t,10.3,10.9);glow(fx,540,1330,200+300*kk,.45*(1-kk),[255,160,90])}
+    // WhatsApp message (prefilled by the site) slides in
+    const wk=eob(seg(t,10.7,11.2));wa.style.opacity=clamp(wk)*(1-eic(out));wa.style.transform=`translateY(${(1-wk)*220}px) scale(${.92+.08*wk})`;wa.style.filter=`blur(${eic(out)*10}px)`;
+    wast.textContent=t>11.15?'Sent ✓✓':'Sending…';
+    if(t>10.9&&t<11.9){glow(fx,540,1500,360,.3*Math.sin(Math.PI*seg(t,10.9,11.9)),[120,255,170])}
+  }
+
+  // ===== 4. MAP (11.6-15.4) =====
+  const inMap=t>=11.5&&t<15.5;show(mapWrap,inMap);
+  if(inMap){
+    drawMap(t);
+    const k=eoe(seg(t,11.5,12.6)),out=seg(t,14.9,15.4);
+    const prog=eio(seg(t,12.1,14.5));const h=route(prog).p; // camera follows the head a bit
+    const camx=lerp(0,-(h[0]-740)*.35,prog), camy=lerp(0,-(h[1]-700)*.25,prog);
+    map.style.transform=`translate(${camx}px,${camy+lerp(260,0,k)}px) rotateX(${lerp(58,38,k)+6*eic(out)}deg) scale(${lerp(.9,1.08,k)*(1+.25*eic(out))})`;
+    map.style.opacity=clamp(k*2)*(1-eic(out));map.style.filter=`blur(${eic(out)*14}px)`;
+    // pins projected approx: use the same transform via a hidden mapping -> cheap approach: place pins in map space by appending to #map? canvas can't hold children; so compute with getBoundingClientRect of map corners is heavy. Use fixed screen anchors tuned for the end pose.
+    const pa=[300,1430],pb=[905,735];
+    const place=(el,p,a)=>{el.style.left=p[0]+camx*.8+'px';el.style.top=p[1]+camy*.8+lerp(200,0,k)+'px';el.style.opacity=a};
+    place(pinA,pa,eoc(seg(t,11.9,12.4))*(1-eic(out)));place(pinB,pb,eoc(seg(t,14.2,14.6))*(1-eic(out)));
+    pinA.style.transform=`translate(-50%,-100%) scale(${.8+.2*eob(seg(t,11.9,12.5))})`;pinB.style.transform=`translate(-50%,-100%) scale(${.8+.2*eob(seg(t,14.2,14.8))})`;
+    const tk=eob(seg(t,11.9,12.6));trip.style.opacity=clamp(tk)*(1-eic(out));trip.style.transform=`translateY(${(1-tk)*-40}px)`;tripbar.style.width=(prog*100)+'%';
+  }
+
+  // ===== 5. CAR (15.0-19.8): the real Ertiga, isolated, lit =====
+  const inCar=t>=15.0&&t<19.9;show(carStage,inCar);
+  if(inCar){
+    const k=eoe(seg(t,15.0,15.9)),out=seg(t,19.25,19.8);
+    carStage.style.opacity=k*(1-eic(out));
+    const z=lerp(.9,1.0,k)*(1+.09*seg(t,15.4,19.6))*(1+.06*eic(out));const dx=lerp(50,0,k)-30*seg(t,15.4,19.6);
+    carImg.style.transform=carSheen.style.transform=`translate(${dx}px,${lerp(40,0,k)}px) scale(${z})`;
+    carImg.style.filter=`blur(${10*(1-k)+8*eic(out)}px) brightness(${0.9+0.1*k})`;
+    carShadow.style.transform=`translateX(${dx*.8}px) scale(${z*(0.9+0.1*k)},${z})`;carShadow.style.opacity=k;
+    // sheen sweep across the paint (masked to the car)
+    const sw=seg(t,16.2,18.2);carSheen.style.backgroundPosition=`${lerp(120,-20,eio(sw))}% 0`;carSheen.style.opacity=Math.sin(Math.PI*sw)*0.9;
+    const a=win(t,15.6,19.4,.5,.5);carcap.style.opacity=a;carcap.style.transform=`translateY(${20*(1-eoc(seg(t,15.6,16.3)))}px)`;
+    if(t>15.3&&t<17.6){const h=seg(t,15.3,17.3);trail(fx,carSwoosh,h,0.3,win(t,15.3,17.6,.2,.4),10);sparks(fx,carSwoosh,t,15.4,17.2,60,11,360,.7,.8)}
+    if(t>17.0&&t<19.5){const h=seg(t,17.0,19.1);trail(fx,carSwoosh2,h,0.3,win(t,17.0,19.5,.2,.4),9);sparks(fx,carSwoosh2,t,17.1,19.0,50,13,340,.7,.7)}
+  }
+
+  // ===== 6. TYPE (19.6-23.3) =====
+  const inType=t>=19.5&&t<23.4;show($('type'),inType);
+  if(inType){
+    const wordsIn=(el,t0,gap,out0)=>{const sp=el.querySelectorAll('span');sp.forEach((s,i)=>{const k=eoe(seg(t,t0+i*gap,t0+i*gap+.55));const o=eic(seg(t,out0,out0+.45));s.style.opacity=k*(1-o);s.style.filter=`blur(${14*(1-k)+12*o}px)`;s.style.transform=`translateY(${30*(1-k)-30*o}px) scale(${1+.12*o})`})};
+    wordsIn(kins[0],19.65,.22,21.5);wordsIn(kins[1],20.25,.22,21.5);wordsIn(kins[2],21.75,.24,23.15);
+    // streak underline (the reference's swoosh)
+    if(t>20.55&&t<21.9){const h=seg(t,20.55,21.35);trail(fx,underline,h,0.5,win(t,20.55,21.9,.15,.5),8);sparks(fx,underline,t,20.6,21.3,70,17,300,.6,.8)}
+    if(t>22.05&&t<23.3){const h=seg(t,22.05,22.8);trail(fx,underline2,h,0.5,win(t,22.05,23.3,.15,.5),8);sparks(fx,underline2,t,22.1,22.75,70,19,300,.6,.8)}
+  }
+
+  // ===== 7. END (23.2-25) =====
+  const inEnd=t>=23.1;show(endEl,inEnd);
+  if(inEnd){const k=eoe(seg(t,23.15,23.9));const o=eic(seg(t,24.3,25));endEl.style.opacity=k*(1-o);endEl.style.transform=`scale(${.94+.06*k})`;endEl.style.filter=`blur(${10*(1-k)+8*o}px)`;
+    if(t>23.1&&t<23.9){glow(fx,540,960,420,(1-seg(t,23.1,23.9))*.6,[255,170,100])}
+    if(t>24.5){const k2=seg(t,24.5,25);fx.save();fx.globalCompositeOperation='lighter';fx.fillStyle=`rgba(255,220,190,${.8*(1-k2)})`;fx.fillRect(540-180*(1-k2),958,360*(1-k2),3);fx.restore()}
+  }
+  // fine grain
+  grain(t);
+}
+const gcan=document.createElement('canvas');gcan.width=270;gcan.height=480;const gctx=gcan.getContext('2d');
+function grain(t){const img=gctx.createImageData(270,480);const r=rng(Math.floor(t*30)+1);const d=img.data;for(let i=0;i<d.length;i+=4){const v=128+(r()-.5)*40;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}gctx.putImageData(img,0,0);
+  fx.save();fx.globalCompositeOperation='overlay';fx.globalAlpha=.16;fx.imageSmoothingEnabled=true;fx.drawImage(gcan,0,0,W,H);fx.restore()}
+
+window.seek=t=>new Promise(res=>{render(t);requestAnimationFrame(()=>requestAnimationFrame(()=>res(t)))});
+Promise.all([document.fonts.ready,...[...document.images].map(im=>new Promise(r=>{if(im.complete)r();else{im.onload=r;im.onerror=r}}))]).then(()=>{render(0);window.__ready=true});
+</script></body></html>
