@@ -1,0 +1,90 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Inter;src:url(./fonts/inter-latin-800-normal.woff2);font-weight:800}
+@font-face{font-family:Inter;src:url(./fonts/inter-latin-700-normal.woff2);font-weight:700}
+@font-face{font-family:Inter;src:url(./fonts/inter-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:Inter;src:url(./fonts/inter-latin-300-normal.woff2);font-weight:300}
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;height:1920px;overflow:hidden;background:transparent;font-family:Inter,sans-serif;color:#fff;position:relative}
+.c{position:absolute;left:0;right:0;text-align:center;opacity:0;animation-fill-mode:both;animation-timing-function:cubic-bezier(.2,.7,.2,1)}
+.k{letter-spacing:.42em;text-transform:uppercase;font-weight:500;font-size:30px;opacity:.85}
+.h{font-weight:800;letter-spacing:-.02em;line-height:1}
+.t{text-shadow:0 4px 30px rgba(0,0,0,.6)}
+.rule{position:absolute;left:50%;height:2px;background:linear-gradient(90deg,transparent,#fff 30%,#fff 70%,transparent);transform:translateX(-50%);opacity:0}
+/* generic reveal: --i in, --o out (seconds) handled per element via animation name */
+@keyframes in{from{opacity:0;transform:translateY(40px);filter:blur(12px)}to{opacity:1;transform:none;filter:none}}
+@keyframes out{from{opacity:1;transform:none;filter:none}to{opacity:0;transform:translateY(-24px);filter:blur(10px)}}
+@keyframes inX{from{opacity:0;letter-spacing:.9em}to{opacity:1;letter-spacing:.42em}}
+@keyframes grow{from{width:0;opacity:0}to{width:420px;opacity:1}}
+@keyframes hold{to{opacity:1}}
+.o{animation-name:in,out;animation-duration:.9s,.7s}
+@keyframes fi{from{opacity:0}to{opacity:1}}
+@keyframes fo{from{opacity:1}to{opacity:0}}
+.scrim{position:absolute;left:-200px;right:-200px;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,.62),rgba(0,0,0,.35) 40%,transparent 72%)}
+
+</style></head><body>
+
+<!-- 0.0-6.0  opening: three words, one per detail -->
+<div class="c k t" style="top:1500px;animation:inX .9s both,out .6s forwards;animation-delay:1.0s,3.6s">Your drive.</div>
+<div class="c k t" style="top:1500px;animation:inX .9s both,out .6s forwards;animation-delay:3.2s,5.4s">Your time.</div>
+<div class="c k t" style="top:1500px;animation:inX .9s both,out .6s forwards;animation-delay:5.0s,7.3s">Your freedom.</div>
+
+<!-- 6.0-14 reveal: spec line -->
+<div class="c k t" style="top:1420px;font-size:26px;animation:in .9s both,out .7s forwards;animation-delay:7.4s,13.0s">Maruti Suzuki</div>
+<div class="c h t" style="top:1460px;font-size:92px;animation:in .9s both,out .7s forwards;animation-delay:7.7s,13.0s">ERTIGA VXI</div>
+<div class="c k t" style="top:1580px;font-size:24px;letter-spacing:.3em;animation:in .9s both,out .7s forwards;animation-delay:8.6s,13.0s">2026 &nbsp;·&nbsp; 7 seats &nbsp;·&nbsp; Petrol &nbsp;·&nbsp; White</div>
+
+
+<div class="scrim" style="top:40px;height:560px;animation:fi .8s both,fo .6s forwards;animation-delay:17.0s,20.3s"></div>
+<div class="scrim" style="top:40px;height:560px;animation:fi .8s both,fo .6s forwards;animation-delay:27.6s,31.5s"></div>
+<div class="scrim" style="top:80px;height:620px;animation:fi .8s both,fo .6s forwards;animation-delay:40.2s,45.6s"></div>
+<!-- 14-24 drive -->
+<div class="c h t" style="top:260px;font-size:80px;animation:in .8s both,out .6s forwards;animation-delay:17.2s,20.2s">Pick your road.</div>
+<div class="c k t" style="top:1560px;animation:in .8s both,out .6s forwards;animation-delay:21.0s,23.6s">Start in Kadapa</div>
+
+<!-- 24-32 ghat -->
+<div class="c h t" style="top:260px;font-size:80px;animation:in .8s both,out .6s forwards;animation-delay:27.8s,31.4s">Every turn is yours.</div>
+
+<!-- 32-40 journey -->
+<div class="c k t" style="top:1400px;animation:in .8s both,out .6s forwards;animation-delay:35.8s,39.5s">Seven seats</div>
+<div class="c h t" style="top:1450px;font-size:76px;animation:in .8s both,out .6s forwards;animation-delay:36.1s,39.5s">Room for everyone.</div>
+
+<!-- 40-46 destinations (places you can drive to; no offices claimed) -->
+<div class="c k t" style="top:300px;font-size:26px;animation:in .8s both,out .6s forwards;animation-delay:40.4s,45.4s">Drive to</div>
+<div class="c h t" style="top:350px;font-size:84px;animation:in .8s both,out .6s forwards;animation-delay:40.7s,41.9s">Ooty</div>
+<div class="c h t" style="top:350px;font-size:84px;animation:in .8s both,out .6s forwards;animation-delay:42.5s,43.6s">Munnar</div>
+<div class="c h t" style="top:350px;font-size:84px;animation:in .8s both,out .6s forwards;animation-delay:44.2s,45.5s">Araku Valley</div>
+
+<!-- 46-52 brand reveal -->
+<div class="c" style="top:1130px;animation:in 1s both;animation-delay:46.2s">
+  <svg width="170" height="170" viewBox="0 0 64 64" style="filter:drop-shadow(0 10px 30px rgba(0,0,0,.5))"><rect x="1" y="1" width="62" height="62" rx="17" fill="#b6461c"/><path d="M18 16v33M20 37l24-22M28 30l19 19" fill="none" stroke="#f5f1e9" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+</div>
+<div class="c h t" style="top:1330px;font-size:108px;letter-spacing:.02em;animation:in 1s both;animation-delay:46.6s">KADAPA CARS</div>
+<div class="rule" style="top:1470px;animation:grow 1s both;animation-delay:47.2s"></div>
+<div class="c k t" style="top:1500px;font-size:34px;letter-spacing:.28em;animation:in .9s both;animation-delay:47.6s">Your drive. Your time. Your freedom.</div>
+<div class="c t" style="top:1580px;font-size:30px;font-weight:300;letter-spacing:.08em;animation:in .9s both;animation-delay:48.4s">Self-Drive Car Rental in Kadapa</div>
+<div style="position:absolute;inset:0;animation:out .8s forwards;animation-delay:51.4s"><!-- dims nothing; brand block fades via wrapper below --></div>
+
+<!-- 52-58 CTA (clean screen) -->
+<div class="c" style="top:0;height:1920px;background:rgba(6,6,8,.72);animation:hold .8s both;animation-delay:51.8s"></div>
+<div class="c k t" style="top:560px;font-size:30px;animation:in .9s both;animation-delay:52.4s">Ready for your next journey?</div>
+<div class="c h t" style="top:640px;font-size:78px;line-height:1.08;animation:in .9s both;animation-delay:52.8s">Book your Ertiga<br>on WhatsApp.</div>
+<div class="c" style="top:900px;animation:in .9s both;animation-delay:53.5s">
+  <span style="display:inline-flex;align-items:center;gap:22px;background:#25D366;border-radius:70px;padding:28px 56px;font-size:54px;font-weight:800;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+  <svg width="58" height="58" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 12 12 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>+91 95156 24770</span></div>
+<div class="c h t" style="top:1070px;font-size:62px;letter-spacing:-.01em;animation:in .9s both;animation-delay:54.0s">kadapacars.com</div>
+<div class="c t" style="top:1170px;font-size:28px;font-weight:300;letter-spacing:.04em;opacity:.85;animation:in .9s both;animation-delay:54.4s">Message us on WhatsApp — we confirm availability and share the price.<br>Vehicle collection in Kadapa, by appointment.</div>
+<div class="rule" style="top:1330px;animation:grow 1s both;animation-delay:54.8s"></div>
+<div class="c k t" style="top:1365px;font-size:30px;animation:in .9s both;animation-delay:55.0s">Your next road trip starts here.</div>
+<div class="c" style="top:1560px;animation:in .9s both;animation-delay:55.3s"><svg width="110" height="110" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="17" fill="#b6461c"/><path d="M18 16v33M20 37l24-22M28 30l19 19" fill="none" stroke="#f5f1e9" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg><div class="h" style="font-size:40px;margin-top:14px;letter-spacing:.04em">KADAPA CARS</div></div>
+
+<script>
+// brand block (46-52) must disappear when CTA begins: wrap by setting opacity via a second keyframe on those nodes
+for (const el of document.querySelectorAll('[style*="46."],[style*="47."],[style*="48."]')) {
+  const a = getComputedStyle(el).animationName;
+  el.style.animation = el.style.animation + ', out .7s forwards 51.6s';
+}
+window.seek = (t) => new Promise(res => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t * 1000; } requestAnimationFrame(() => requestAnimationFrame(() => res(document.getAnimations().length))); });
+window.__ready = true;
+</script>
+</body></html>
