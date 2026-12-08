@@ -5,3 +5,4 @@ out/audio/*.wav
 out/audio/*.png
 src/assets/site/_*.png
 out/sfx.json
+tools/_*.cjs
