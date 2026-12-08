@@ -143,7 +143,7 @@
     const el = svg(S, S, inner), [shield, tick] = el.querySelectorAll('path');
     el.style.width = el.style.height = '172px'; el.style.right = '40px'; el.style.top = '2px';      /* viewBox keeps the 200-unit drawing; sized to the 176 px row so the tip stays clear of the label */
     return { el, kind: 'side', update(u) {
-      const qs = p(u, 0.25, 0.8, V.ease.inOut), qt = p(u, 0.7, 1.05, V.ease.out);
+      const qs = p(u, 0.25, 0.8, V.ease.inOut), qt = p(u, 0.75, 1.1, V.ease.out);
       set(shield, 'stroke-dashoffset', 1 - qs); shield.style.opacity = qs < 0.003 ? '0' : '1';
       set(tick, 'stroke-dashoffset', 1 - qt); tick.style.opacity = qt < 0.003 ? '0' : '1';
       shield.setAttribute('fill', `rgba(212,175,55,${(0.10 * p(u, 0.6, 1.0, V.ease.out)).toFixed(3)})`);
@@ -254,6 +254,17 @@
       V.vis(S3.status, sceneO);
       V.vis(S3.edge, sceneO * clamp((pg.z - 1.12) / 0.28));
 
+      /* long values (real ad results added later): shrink the number to the room its chart leaves, measured once on the final string */
+      if (!S3.fitted) {
+        S3.fitted = true;
+        S3.cards.forEach((c) => {
+          const it = c.it, fin = it.display != null ? String(it.display) : (it.prefix || '') + V.fmt(it.value || 0, it.decimals || 0) + (it.suffix || '');
+          c.num.textContent = fin;
+          const room = c.chart.kind === 'side' ? 712 - 288 - 28 : 712, w = c.num.offsetWidth;
+          if (w > room) c.num.style.fontSize = Math.floor(168 * room / w) + 'px';
+        });
+      }
+
       /* metric cards */
       S3.cards.forEach((c) => {
         const { S, card, it } = c, u = t - S, iv = IV;
@@ -322,10 +333,12 @@
       items.forEach((it, k) => {
         const S = starts[k];
         out.push({ t: S, type: 'slide' });
-        if (it.display == null) out.push({ t: S, type: 'count' }); else out.push({ t: S + 0.25, type: 'pop' });
+        if (it.display == null) out.push({ t: S, type: 'count' });
+        else out.push({ t: S + (it.chart === 'badge' ? 0.75 : 0.25), type: 'pop' });   // badge: pop as the check lands
       });
       chips.forEach((c, j) => out.push({ t: chipStart(j), type: 'pop' }));
-      out.push({ t: 12.5, type: 'whoosh' }, { t: 14.5, type: 'whoosh' }, { t: 16.75, type: 'whoosh' });   // camera: fly-down peak, Kadapa→OCTO hop, pull-back peak
+      /* camera whooshes, each peaking (start + dur/2) on the on-screen speed peak: fly-down ~12.8, Kadapa→OCTO hop ~14.8, pull-back ~16.55 (retreating sweep) */
+      out.push({ t: 12.5, type: 'whoosh', dir: 'up', dur: 0.6 }, { t: 14.5, type: 'whoosh', dir: 'up', dur: 0.6 }, { t: 16.25, type: 'whoosh', dir: 'down', dur: 0.6 });
       return out.sort((a, b) => a.t - b.t);
     })(),
   });

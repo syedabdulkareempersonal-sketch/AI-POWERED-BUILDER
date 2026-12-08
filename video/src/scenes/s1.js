@@ -17,7 +17,7 @@
    2.50       ROLE lines in (3 × 0.083 stagger)
    3.00       SLOGAN in
    2.90-3.00  real hero strip takes over from the reveal bands (pixel-identical, verified)
-   3.80-4.14  hero text exits bottom -> top, 0.083 stagger (slogan 3.80, roles 3.883, name 3.967; slide up 24 px + fade)
+   3.80-4.01  hero text exits as one group (all start 3.80; slogan 0.15 s, roles 0.18 s, name 0.21 s; slide up 24 px + fade) -> clean at the T=4 hit
    ══════════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -290,8 +290,8 @@
       /* ===== front layer: hero text ===== */
       // exit: bottom -> top so each tier clears before the rising phone reaches it
       const exit = (t0, d) => p(t, t0, t0 + d, ease.in), exitO = (t0, d) => 1 - p(t, t0, t0 + d, ease.inOut);
-      const eS = 3.80, eR = 3.80 + ST, eN = 3.80 + 2 * ST;      // 0.083 stagger, slogan (nearest the rising phone) first
-      const dS = 0.15, dR = 0.15, dN = 0.17;
+      const eS = 3.80, eR = 3.80, eN = 3.80;                      // one group, one start (no 1-frame stagger); the cascade comes from the durations:
+      const dS = 0.15, dR = 0.18, dN = 0.21;                    // slogan (nearest the rising phone) clears first, name last; fully gone by 4.01, i.e. clean at the T=4 hit
       // name — word masks rise, stagger 0.083
       S.nameW.forEach((wEl, i) => {
         const t0 = 2.0 + i * ST;

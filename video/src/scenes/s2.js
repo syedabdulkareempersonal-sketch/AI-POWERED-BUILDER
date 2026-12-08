@@ -34,7 +34,7 @@
 
   /* ───────── timeline constants (all discrete events sit on the 0.25 s grid; strokes on 0.083 s) ───────── */
   const TL = {
-    scroll1: [4.35, 5.65], hold1: [5.65, 6.40], scroll2: [6.40, 7.20], hold2: [7.20, 8.10],
+    scroll1: [4.35, 5.65], hold1: [5.65, 6.25], scroll2: [6.25, 7.05], hold2: [7.05, 8.10],
     scroll3: [8.10, 9.40], hold3: [9.40, 9.95], scroll4: [9.95, 10.80],
     bar: [4.4, 4.9],
     pull: [8.25, 9.0],
@@ -89,7 +89,7 @@
   }
   function poseAt(t) {
     const u = clamp((t - T_IN) / (T_OUT - T_IN));
-    const pb = p(t, TL.pull[0], TL.pull[1], ease.inOut);
+    const pb = t >= TL.pull[0] + 1.5 ? 1 : V.spring(t - TL.pull[0], 100, 20);   // critically damped (k=100, c=2*sqrt(k)): from rest, clears the chip tray before chip #1 pops; residual at 10.8 is ~1e-10
     // very slow parallax drift, exactly 0 at 4.2 and 10.8
     const dx = 5 * Math.sin(Math.PI * u), dy = 3 * Math.sin(2 * Math.PI * u);
     return { x: 540 + dx, y: lerp(1000, 860, pb) + dy, s: lerp(1, 0.8, pb) };
@@ -141,7 +141,7 @@
   `);
 
   /* ───────── scene state (DOM refs) ───────── */
-  const S2 = { pills: [], chips: [], variant: null, under: null, ring: null, lines: null };
+  const S2 = { pills: [], chips: [], variant: null, under: null, ring: null, lines: null, cover: null };
 
   V.scene({
     id: 2,
@@ -170,6 +170,12 @@
       ctx.screen.appendChild(ring);
       S2.ring = { rFill, rGlow, rLine };
 
+      /* status-bar cover: once the browser bar collapses the page scrolls UNDER the clock / island / battery, and the site's text and
+         images show through the transparent status bar.  A flat #111216 strip (the site's own background, 62 px = status bar + the 6 px above the floating nav pill, so no
+         glyph slivers peek out) over the page plane, below the status icons, fades in with the collapse (bar 1→0) and hides it (core would clip #page at the page-top offset instead). */
+      S2.cover = V.el('div', { style: 'position:absolute;left:0;top:0;width:608px;height:62px;background:#111216;opacity:0' });
+      ctx.screen.appendChild(S2.cover);
+
       const lines = svgEl('svg', { class: 's2-lines', viewBox: '0 0 1080 1920' });
       ctx.root.appendChild(lines);
       S2.lines = lines;
@@ -193,7 +199,7 @@
       const inds = C.industries;
       const split = Math.ceil(inds.length / 2) - (inds.length > 4 ? 0 : 0);
       const rows = [inds.slice(0, 2), inds.slice(2)];
-      const rowTop = [1440, 1548];
+      const rowTop = [1452, 1560];
       rows.forEach((arr, r) => {
         const row = V.el('div', { cls: 's2-rows', style: { top: rowTop[r] + 'px' } });
         arr.forEach((name) => {
@@ -212,6 +218,7 @@
       const q = p(t, 7.30, 7.55, ease.inOut);
       if (S2.variant) { S2.variant.style.opacity = q.toFixed(4); S2.under.style.opacity = q.toFixed(4); }
       if (!ctx.active) return;
+      S2.cover.style.opacity = clamp((1 - V.state.pageState.bar) * 2).toFixed(3);
 
       const pose = V.state.pose;
       const px = (pose.x - 540) * 1.2, py = (pose.y - 1000) * 1.2;   // overlay parallax: 1.2× the phone's motion
@@ -293,7 +300,7 @@
     sfx: [
       { t: 4.5, type: 'slide' },                                   // hero → Services fling
       { t: 5.0, type: 'pop' }, { t: 5.75, type: 'pop' }, { t: 6.5, type: 'pop' }, { t: 7.25, type: 'pop' },   // callouts
-      { t: 6.75, type: 'slide' },                                  // Services → Marketing tabs
+      { t: 6.25, type: 'slide' },                                  // Services → Marketing tabs
       { t: 8.25, type: 'whoosh' },                                 // phone pull-back
       { t: 8.5, type: 'pop' }, { t: 8.75, type: 'pop' }, { t: 9.0, type: 'pop' }, { t: 9.25, type: 'pop' }, { t: 9.5, type: 'pop' },   // industry chips
       { t: 10.25, type: 'slide' },                                 // About → Selected work glide
