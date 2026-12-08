@@ -1,0 +1,27 @@
+{
+  "width": 1080, "height": 1920, "fps": 30, "duration": 30, "frames": 900,
+  "bpm": 120, "beat": 0.5, "eighth": 0.25,
+  "safeBottomY": 1688,
+  "minFontPx": 48,
+  "transitionFrames": 12,
+  "scenes": [
+    { "id": 1, "start": 0,  "end": 4,  "caption": "Say hello" },
+    { "id": 2, "start": 4,  "end": 11, "caption": "What I've worked on" },
+    { "id": 3, "start": 11, "end": 18, "caption": "What I've delivered" },
+    { "id": 4, "start": 18, "end": 25, "caption": "What I'm building" },
+    { "id": 5, "start": 25, "end": 30, "caption": "What I can build for you" }
+  ],
+  "hits": [4, 11, 18, 25],
+  "transitionWindow": 0.2,
+  "fixedCues": [
+    { "t": 0.10, "end": 0.90, "type": "slide-up",   "note": "phone slides up, lands ~0.9" },
+    { "t": 1.00, "type": "settle",                    "note": "soft thump as phone settles" },
+    { "t": 1.00, "end": 1.60, "type": "typing",      "note": "URL typed into address bar, 60 chars, tick per char" },
+    { "t": 1.60, "type": "enter",                     "note": "go/enter click, page starts loading" },
+    { "t": 2.00, "type": "reveal",                    "note": "site loaded, hero reveals; name appears" },
+    { "t": 2.50, "type": "reveal",                    "note": "role lines" },
+    { "t": 3.00, "type": "reveal",                    "note": "slogan" },
+    { "t": 4.00, "type": "hit" }, { "t": 11.00, "type": "hit" }, { "t": 18.00, "type": "hit" }, { "t": 25.00, "type": "hit" },
+    { "t": 28.50, "type": "tap",                      "note": "Contact me button tapped" }
+  ]
+}
