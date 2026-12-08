@@ -37,18 +37,18 @@
     "integrated_lufs": -16.0,
     "loudness_range_lu": 1.2,
     "true_peak_dbtp": -2.9,
-    "sample_peak_dbfs": -2.867071030101023,
-    "gain_db": 0.00026549760828548465,
+    "sample_peak_dbfs": -2.886293315280299,
+    "gain_db": -0.018956787570989612,
     "max_gain_reduction_db": 0.0,
     "limiter_ceiling_dbfs": -1.5,
     "file": "/home/user/AI-POWERED-BUILDER/video/out/audio/mix.wav",
     "samples": 1440000,
-    "n_events": 0,
+    "n_events": 60,
     "final_integrated_lufs": -16.0,
     "final_true_peak_dbtp": -2.9,
-    "final_sample_peak_dbfs": -2.867336527709309,
+    "final_sample_peak_dbfs": -2.8865326875553663,
     "final_lra_lu": 1.2,
-    "max_abs_sample": 0.718841552734375,
+    "max_abs_sample": 0.717254638671875,
     "any_clipped": false
   }
 }

@@ -1,4 +1,451 @@
 {
- "sfx_source": "/home/user/AI-POWERED-BUILDER/video/out/sfx.json",
- "events": []
+ "sfx_source": "out/sfx.json",
+ "events": [
+  {
+   "t": 0.15,
+   "sample": 7200,
+   "type": "whoosh",
+   "gain_db": 0.0,
+   "dur": 0.5,
+   "dir": "up"
+  },
+  {
+   "t": 0.75,
+   "sample": 36000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 72,
+   "chord": "Cmaj9"
+  },
+  {
+   "t": 1.7,
+   "sample": 81600,
+   "type": "count",
+   "gain_db": 0.0,
+   "midi": 79
+  },
+  {
+   "t": 1.8,
+   "sample": 86400,
+   "type": "count",
+   "gain_db": 0.0,
+   "midi": 81
+  },
+  {
+   "t": 1.9,
+   "sample": 91200,
+   "type": "count",
+   "gain_db": 0.0,
+   "midi": 83
+  },
+  {
+   "t": 3.8,
+   "sample": 182400,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.25,
+   "dir": "up"
+  },
+  {
+   "t": 4.5,
+   "sample": 216000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.3,
+   "dir": "down"
+  },
+  {
+   "t": 5.0,
+   "sample": 240000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 77,
+   "chord": "Fmaj7"
+  },
+  {
+   "t": 5.75,
+   "sample": 276000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 76,
+   "chord": "Fmaj7"
+  },
+  {
+   "t": 6.25,
+   "sample": 300000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.3,
+   "dir": "down"
+  },
+  {
+   "t": 6.5,
+   "sample": 312000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 83,
+   "chord": "G6"
+  },
+  {
+   "t": 7.25,
+   "sample": 348000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 79,
+   "chord": "G6"
+  },
+  {
+   "t": 8.25,
+   "sample": 396000,
+   "type": "whoosh",
+   "gain_db": 0.0,
+   "dur": 0.35,
+   "dir": "up"
+  },
+  {
+   "t": 8.5,
+   "sample": 408000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 83,
+   "chord": "Cmaj9"
+  },
+  {
+   "t": 8.75,
+   "sample": 420000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 79,
+   "chord": "Cmaj9"
+  },
+  {
+   "t": 9.0,
+   "sample": 432000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 74,
+   "chord": "Cmaj9"
+  },
+  {
+   "t": 9.25,
+   "sample": 444000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 72,
+   "chord": "Cmaj9"
+  },
+  {
+   "t": 9.5,
+   "sample": 456000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 76,
+   "chord": "Cmaj9"
+  },
+  {
+   "t": 10.25,
+   "sample": 492000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.3,
+   "dir": "down"
+  },
+  {
+   "t": 11.75,
+   "sample": 564000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.3,
+   "dir": "down"
+  },
+  {
+   "t": 11.75,
+   "sample": 564000,
+   "type": "count",
+   "gain_db": 0.0,
+   "midi": 79
+  },
+  {
+   "t": 12.5,
+   "sample": 600000,
+   "type": "whoosh",
+   "gain_db": 0.0,
+   "dur": 0.6,
+   "dir": "up"
+  },
+  {
+   "t": 13.25,
+   "sample": 636000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.3,
+   "dir": "down"
+  },
+  {
+   "t": 13.25,
+   "sample": 636000,
+   "type": "count",
+   "gain_db": 0.0,
+   "midi": 79
+  },
+  {
+   "t": 13.5,
+   "sample": 648000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 76,
+   "chord": "Fmaj7"
+  },
+  {
+   "t": 14.5,
+   "sample": 696000,
+   "type": "whoosh",
+   "gain_db": 0.0,
+   "dur": 0.6,
+   "dir": "up"
+  },
+  {
+   "t": 14.75,
+   "sample": 708000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.3,
+   "dir": "down"
+  },
+  {
+   "t": 14.75,
+   "sample": 708000,
+   "type": "count",
+   "gain_db": 0.0,
+   "midi": 79
+  },
+  {
+   "t": 15.0,
+   "sample": 720000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 83,
+   "chord": "G6"
+  },
+  {
+   "t": 16.25,
+   "sample": 780000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.3,
+   "dir": "down"
+  },
+  {
+   "t": 16.25,
+   "sample": 780000,
+   "type": "whoosh",
+   "gain_db": 0.0,
+   "dur": 0.6,
+   "dir": "down"
+  },
+  {
+   "t": 17.0,
+   "sample": 816000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 76,
+   "chord": "Cmaj9"
+  },
+  {
+   "t": 18.25,
+   "sample": 876000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 83,
+   "chord": "Am9"
+  },
+  {
+   "t": 18.5,
+   "sample": 888000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 81,
+   "chord": "Am9"
+  },
+  {
+   "t": 18.748,
+   "sample": 899904,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 18.858,
+   "sample": 905184,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 18.924,
+   "sample": 908352,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 18.974,
+   "sample": 910752,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.016,
+   "sample": 912768,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.052,
+   "sample": 914496,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.083,
+   "sample": 915984,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.112,
+   "sample": 917376,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.167,
+   "sample": 920016,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.198,
+   "sample": 921504,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.234,
+   "sample": 923232,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.276,
+   "sample": 925248,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.392,
+   "sample": 930816,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 19.502,
+   "sample": 936096,
+   "type": "tick",
+   "gain_db": 0.0
+  },
+  {
+   "t": 20.5,
+   "sample": 984000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.3,
+   "dir": "down"
+  },
+  {
+   "t": 20.75,
+   "sample": 996000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 76,
+   "chord": "Fmaj7"
+  },
+  {
+   "t": 22.75,
+   "sample": 1092000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.3,
+   "dir": "down"
+  },
+  {
+   "t": 23.0,
+   "sample": 1104000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 74,
+   "chord": "G6"
+  },
+  {
+   "t": 25.5,
+   "sample": 1224000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 76,
+   "chord": "Cmaj9"
+  },
+  {
+   "t": 26.0,
+   "sample": 1248000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 76,
+   "chord": "Am9"
+  },
+  {
+   "t": 26.5,
+   "sample": 1272000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 81,
+   "chord": "Am9"
+  },
+  {
+   "t": 27.0,
+   "sample": 1296000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 79,
+   "chord": "Am9"
+  },
+  {
+   "t": 27.5,
+   "sample": 1320000,
+   "type": "whoosh",
+   "gain_db": 0.0,
+   "dur": 0.4,
+   "dir": "up"
+  },
+  {
+   "t": 27.75,
+   "sample": 1332000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 83,
+   "chord": "Am9"
+  },
+  {
+   "t": 28.0,
+   "sample": 1344000,
+   "type": "pop",
+   "gain_db": 0.0,
+   "midi": 81,
+   "chord": "Fmaj7"
+  },
+  {
+   "t": 28.0,
+   "sample": 1344000,
+   "type": "slide",
+   "gain_db": 0.0,
+   "dur": 0.25,
+   "dir": "up"
+  }
+ ]
 }
