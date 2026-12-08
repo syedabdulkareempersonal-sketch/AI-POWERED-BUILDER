@@ -8,21 +8,22 @@
      5.00        callout "Google Ads"       (L)  slides/pops in · icon strokes in 0.4 s · gold underline draws
      5.55-5.90   focus ring (#10B981) draws around the real service row; leader ticks in 5.70 / 5.95
      5.75        callout "Meta Ads"         (R)
-     5.65-6.40   hold on Services
-     6.40-7.20   auto-scroll #2  Services → Marketing channel tabs
+     5.65-6.25   hold on Services
+     6.25-7.05   auto-scroll #2  Services → Marketing channel tabs (the SEO tab lands right where the SEO pill hangs)
      6.50        callout "SEO"              (L)  hooks on the SEO tab's edge
      6.90-7.20   focus ring draws on the SEO tab
      7.25        callout "Content strategy" (R)  ring glides SEO → Content & Copy (7.25-7.60); the site's real
                  "Content & Copy" capture crossfades over the default marketing capture (7.30-7.55)
-     7.20-8.10   hold on the tabs
+     7.05-8.10   hold on the tabs
      8.10-9.40   auto-scroll #3  Marketing panel → About badge
      8.25-9.00   phone pulls back {540,860,.80} (ease.inOut) + whoosh
      8.50 8.75 9.00 9.25 9.50   industry chips pop (bubble spring .85→1, label fades in 0.04 s behind)
      9.40-9.95   slow crawl on About
      9.95-10.80  auto-scroll #4  About → end of About / "Selected work" heading  (y = work − 120)
-     10.80-11.20 chips slide down 24 px + fade (≤ 12 f), never below y 1688
+     10.80-11.20 chips slide down 24 px + fade (≤ 12 f), never below y 1688 (tray rows y 1452-1540 / 1560-1648)
 
-   Pills: parallax 1.2× the phone's motion; every callout leaves again ~1.25 s after it entered.
+   Pills: parallax 1.2× the phone's motion; every callout leaves again 1.25 s after it entered (0.25 s exit) → max 2 callouts at once.
+   Status-bar cover (#111216, 62 px, inside ctx.screen) hides page content that scrolls under the clock / island once the bar collapses.
    Everything is a pure function of t.  Shared DOM touched: only an extra <img> + <div> inside #page-inner
    (Content & Copy capture + opaque #111216 underlay for the default capture's extra 69 px).
    ══════════════════════════════════════════════════════════════════════════ */
@@ -42,7 +43,7 @@
     chips: [8.5, 8.75, 9.0, 9.25, 9.5],
     chipsOut: [10.8, 11.2],
   };
-  const PILL_OUT0 = 1.25, PILL_OUT = 0.30;   // exit starts 1.25 s after the entrance (≈1.5 s on screen incl. the 0.3 s entrance), takes 0.30 s
+  const PILL_OUT0 = 1.25, PILL_OUT = 0.25;   // exit starts 1.25 s after the entrance and takes 0.25 s: pill N is gone exactly when pill N+2 enters → never more than 2 callouts at once
 
   /* ───────── scroll targets (site CSS px, from the real captures' rects) ───────── */
   let _tg = null;
@@ -218,7 +219,7 @@
       const q = p(t, 7.30, 7.55, ease.inOut);
       if (S2.variant) { S2.variant.style.opacity = q.toFixed(4); S2.under.style.opacity = q.toFixed(4); }
       if (!ctx.active) return;
-      S2.cover.style.opacity = clamp((1 - V.state.pageState.bar) * 2).toFixed(3);
+      S2.cover.style.opacity = clamp((1 - V.state.pageState.bar) * 3).toFixed(3);
 
       const pose = V.state.pose;
       const px = (pose.x - 540) * 1.2, py = (pose.y - 1000) * 1.2;   // overlay parallax: 1.2× the phone's motion
