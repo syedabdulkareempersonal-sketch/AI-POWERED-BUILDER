@@ -13,14 +13,15 @@ const ROOT = path.join(__dirname, '..');
   const fmt = arg('format', 'png');
   if (!arg('encode-only', false)) {
     const srv = await serve(); const browser = await chromium.launch();
-    let next = from, done = 0; const t0 = Date.now(); const errs = new Set();
-    const worker = async () => {
+    let done = 0; const t0 = Date.now(); const errs = new Set();
+    const chunk = Math.ceil((to - from) / workers);
+    const worker = async (w) => {   // each worker renders a CONTIGUOUS range in order → consistent raster state frame to frame
+      const a = from + w * chunk, b = Math.min(to, a + chunk);
       const ctx = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
       const page = await ctx.newPage();
       page.on('pageerror', (e) => errs.add(e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.add(m.text()); });
       await page.goto(srv.url); await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
-      while (true) {
-        const i = next++; if (i >= to) break;
+      for (let i = a; i < b; i++) {
         await page.evaluate((t) => window.__frame(t), i / T.fps);
         const buf = await page.screenshot(fmt === 'jpeg' ? { type: 'jpeg', quality: 97 } : { type: 'png' });
         fs.writeFileSync(path.join(framesDir, `${String(i).padStart(5, '0')}.${fmt === 'jpeg' ? 'jpg' : 'png'}`), buf);
@@ -28,7 +29,7 @@ const ROOT = path.join(__dirname, '..');
       }
       await ctx.close();
     };
-    await Promise.all(Array.from({ length: workers }, worker));
+    await Promise.all(Array.from({ length: workers }, (_, w) => worker(w)));
     await browser.close(); srv.close(); console.log('\nframes done'); if (errs.size) console.log('PAGE ERRORS:', [...errs].join(' | '));
   }
   if (to - from === T.frames || arg('encode-only', false)) {

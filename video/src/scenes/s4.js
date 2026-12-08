@@ -230,9 +230,9 @@ const SLIDE = 24;                                      // px the card content sl
       const own = poseAt(t);                              // scene-owned pose: overlays follow the sway only
       const env = p(t, T0 - W, T0 + W, ease.out) * (1 - p(t, T1 - W, T1 + W, ease.in));   // overall presence 0..1
 
-      /* ── glow: intensity 0.5 + 0.35·sin(2πt/2), blue + gold (gold in anti-phase) ── */
-      const pulse = 0.5 + 0.35 * Math.sin(TAU * t / 2);
-      const pulseG = 0.5 + 0.35 * Math.sin(TAU * t / 2 + Math.PI);
+      /* ── glow: SPEC intensity = 0.5 + 0.5·sin(2πt/2)·0.35 (= 0.5 ± 0.175), blue + gold (gold in anti-phase) ── */
+      const pulse = 0.5 + 0.5 * Math.sin(TAU * t / 2) * 0.35;
+      const pulseG = 0.5 + 0.5 * Math.sin(TAU * t / 2 + Math.PI) * 0.35;
       S.glow.style.transform = `translate3d(${(pose.x - 780).toFixed(1)}px,${(pose.y - 780).toFixed(1)}px,0)`;
       S.glow2.style.transform = `translate3d(${(pose.x - 330 - 500).toFixed(1)}px,${(pose.y + 360 - 500).toFixed(1)}px,0)`;
       S.glow.style.opacity = String(+(env * pulse).toFixed(4));

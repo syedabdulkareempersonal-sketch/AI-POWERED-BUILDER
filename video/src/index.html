@@ -29,6 +29,7 @@ body{font-family:var(--body);color:var(--ice);-webkit-font-smoothing:antialiased
 #bg .glow.a{width:1500px;height:1500px;background:radial-gradient(closest-side,rgba(3,105,161,.42),rgba(3,105,161,.16) 48%,rgba(3,105,161,0) 100%)}
 #bg .glow.b{width:1200px;height:1200px;background:radial-gradient(closest-side,rgba(212,175,55,.085),rgba(212,175,55,.03) 50%,rgba(212,175,55,0) 100%)}
 #bg .glow.c{width:1100px;height:1100px;background:radial-gradient(closest-side,rgba(3,105,161,.30),rgba(3,105,161,0) 100%)}
+#bg .glow.d{width:1500px;height:1500px;opacity:0;background:radial-gradient(closest-side,rgba(3,105,161,.34),rgba(3,105,161,.12) 50%,rgba(3,105,161,0) 100%)}
 #bg .grid{position:absolute;left:-60px;top:-60px;width:1200px;height:2040px;
   background-image:radial-gradient(circle,rgba(248,250,252,.07) 1.5px,transparent 2px);background-size:60px 60px}
 #bg .vignette{position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 45%,rgba(15,23,42,0) 55%,rgba(2,6,23,.55) 100%)}
@@ -36,7 +37,7 @@ body{font-family:var(--body);color:var(--ice);-webkit-font-smoothing:antialiased
 
 /* ───────── world / phone ───────── */
 #world{perspective:2200px;perspective-origin:540px 960px}
-#phone{position:absolute;left:0;top:0;width:640px;height:1330px;transform-origin:50% 50%;transform-style:preserve-3d;will-change:transform}
+#phone{position:absolute;left:0;top:0;width:640px;height:1330px;transform-origin:50% 50%;transform-style:preserve-3d}
 #phone .rim{position:absolute;inset:0;border-radius:96px;
   background:linear-gradient(145deg,#94a3b8 0%,#475569 14%,#1e293b 38%,#0f172a 58%,#334155 84%,#94a3b8 100%);
   box-shadow:0 70px 140px -30px rgba(2,6,23,.8),0 30px 60px -20px rgba(2,6,23,.6),0 0 0 1px rgba(148,163,184,.35),0 0 90px rgba(3,105,161,.22),inset 0 0 0 1.5px rgba(248,250,252,.30)}
@@ -46,7 +47,7 @@ body{font-family:var(--body);color:var(--ice);-webkit-font-smoothing:antialiased
 #phone .btn.r1{right:-4px;top:380px;height:170px}
 #screen{position:absolute;left:16px;top:16px;width:608px;height:1298px;border-radius:80px;overflow:hidden;background:#0d0e11;isolation:isolate}
 #page{position:absolute;inset:0;overflow:hidden}
-#page-inner{position:absolute;left:0;top:0;width:390px;transform-origin:0 0;will-change:transform}
+#page-inner{position:absolute;left:0;top:0;width:390px;transform-origin:0 0}
 #page-inner img{position:absolute;left:0;display:block;width:390px}
 #page-nav{position:absolute;left:0;width:390px;transform-origin:0 0;display:block}
 #screen-front{position:absolute;inset:0}
@@ -89,6 +90,7 @@ body{font-family:var(--body);color:var(--ice);-webkit-font-smoothing:antialiased
     <div class="glow a" id="glow-a"></div>
     <div class="glow b" id="glow-b"></div>
     <div class="glow c" id="glow-c"></div>
+    <div class="glow d" id="glow-d"></div>
     <div class="grid" id="grid"></div>
     <div class="vignette"></div>
   </div>

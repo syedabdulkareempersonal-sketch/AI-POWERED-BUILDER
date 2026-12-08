@@ -178,8 +178,9 @@
     place('glow-a', 280, 520, 1500, 0.16, 0.33, 0.27, 0);
     place('glow-b', 900, 1480, 1200, 0.10, 0.25, 0.31, 1.7);
     place('glow-c', 760, 260, 1100, 0.22, 0.29, 0.23, 3.1);
-    const boost = V.state.glow || 0;
-    $('glow-a').style.opacity = String(clamp(fade * (1 + boost * 0.35)));
+    const boost = clamp(V.state.glow || 0);
+    $('glow-a').style.opacity = String(fade);
+    { const d = $('glow-d'); d.style.transform = `translate3d(${(pose.x - 750).toFixed(1)}px,${(pose.y - 750).toFixed(1)}px,0)`; d.style.opacity = String(+(boost * fade).toFixed(4)); }
     $('glow-b').style.opacity = String(fade);
     $('glow-c').style.opacity = String(fade * 0.9);
     $('grid').style.transform = `translate3d(${(-dx * 0.30 + Math.sin(t * 0.2) * 14).toFixed(1)}px,${(-dy * 0.30 + Math.sin(t * 0.35) * 24).toFixed(1)}px,0)`;
