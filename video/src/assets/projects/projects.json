@@ -1,0 +1,223 @@
+[
+  {
+    "name": "TKPL",
+    "kind": "Cricket League Platform",
+    "logo": "assets/img/tkpl-logo.webp",
+    "plate": "#ffffff",
+    "brand": "#14264f",
+    "blurb": "A complete platform for the Kadapa Premier League: player registration, live franchise auction and a branded YouTube overlay, all under the TKPL name.",
+    "desc": "A complete platform for TKPL, the Guru Lazer Red Hard Tennis Kadapa Premier League. Players register online, franchises bid in a live auction run from a presenter screen, and a branded YouTube overlay shows the auction on the broadcast, all under the TKPL name and identity. Built with AI from player registration to auction night.",
+    "tags": [
+      "Player registration",
+      "Live franchise auction",
+      "YouTube live overlay",
+      "Presenter control screen",
+      "Franchise and player profiles",
+      "PDF receipts with QR",
+      "Telugu and English text",
+      "Branded poster kit"
+    ],
+    "shots": [
+      "assets/img/tkpl-hero.webp",
+      "assets/img/tkpl-sultans.webp",
+      "assets/img/tkpl-kingstars.webp"
+    ],
+    "url": "",
+    "logoFile": "projects/tkpl-logo.webp",
+    "logoSize": {
+      "w": 600,
+      "h": 489
+    },
+    "coverFile": "projects/tkpl-hero.webp",
+    "coverSize": {
+      "w": 1100,
+      "h": 619
+    },
+    "shotFiles": [
+      "projects/tkpl-hero.webp",
+      "projects/tkpl-sultans.webp",
+      "projects/tkpl-kingstars.webp"
+    ],
+    "shotSizes": [
+      {
+        "w": 1100,
+        "h": 619
+      },
+      {
+        "w": 520,
+        "h": 520
+      },
+      {
+        "w": 520,
+        "h": 520
+      }
+    ],
+    "coverNote": "first gallery screenshot used as cover"
+  },
+  {
+    "name": "WaqtOS",
+    "kind": "Personal Operating System",
+    "logo": "assets/img/waqtos-logo.webp",
+    "plate": "#ffffff",
+    "brand": "#0f7a5c",
+    "desc": "A Salah-centered personal operating system. It brings worship, time management, tasks, schedules and daily responsibilities into one place, so Muslims can live a more organized, balanced and purposeful life.",
+    "tags": [
+      "Salah-centered",
+      "Time management",
+      "Tasks and schedules",
+      "Daily responsibilities"
+    ],
+    "url": "",
+    "logoFile": "projects/waqtos-logo.webp",
+    "logoSize": {
+      "w": 616,
+      "h": 830
+    },
+    "coverFile": null,
+    "coverSize": null,
+    "shotFiles": [],
+    "shotSizes": [],
+    "coverNote": "no cover/screen on the live site (waqtos.webp is HTTP 404); use logo + brand colours"
+  },
+  {
+    "name": "HOOR-E-AIN",
+    "kind": "App with AI Companion",
+    "logo": "assets/img/hoor-e-ain-logo.webp",
+    "plate": "#000000",
+    "brand": "#d0202a",
+    "desc": "A lifetime wellness, family and love companion. It organizes daily routines, tracks health and habits, supports spiritual and personal growth, keeps a private journal, and includes HOOR AI for everyday questions and support.",
+    "tags": [
+      "Daily routines",
+      "Health and habits",
+      "Spiritual and personal growth",
+      "Private journal",
+      "HOOR AI"
+    ],
+    "url": "",
+    "logoFile": "projects/hoor-e-ain-logo.webp",
+    "logoSize": {
+      "w": 608,
+      "h": 425
+    },
+    "coverFile": null,
+    "coverSize": null,
+    "shotFiles": [],
+    "shotSizes": [],
+    "coverNote": "no cover/screen on the live site (hoor-e-ain.webp is HTTP 404); use logo + brand colours"
+  },
+  {
+    "name": "CricApex",
+    "kind": "Sports App",
+    "logo": "assets/img/cricapex-logo.webp",
+    "plate": "#ffffff",
+    "brand": "#1f6bff",
+    "blurb": "A full cricket scoring and tournament platform: ball-by-ball live scoring, digital scorecards and player statistics, plus league and knockout tournaments.",
+    "desc": "A full cricket scoring and tournament platform: ball-by-ball live scoring, digital scorecards and player statistics, plus league and knockout tournaments with automatic fixtures, a points table and Net Run Rate. Also includes live match following, live broadcasting support, and player and team records.",
+    "tags": [
+      "Ball-by-ball live scoring",
+      "Digital scorecards",
+      "Player statistics",
+      "League & knockout tournaments",
+      "Automatic fixtures",
+      "Points table & Net Run Rate",
+      "Live match following",
+      "Live broadcasting support",
+      "Player & team records"
+    ],
+    "url": "",
+    "logoFile": "projects/cricapex-logo.webp",
+    "logoSize": {
+      "w": 794,
+      "h": 283
+    },
+    "coverFile": null,
+    "coverSize": null,
+    "shotFiles": [],
+    "shotSizes": [],
+    "coverNote": "no cover/screen on the live site (cricapex.webp is HTTP 404); use logo + brand colours"
+  },
+  {
+    "name": "Kadapa Cars",
+    "kind": "Car rental website · Live",
+    "logo": "assets/img/kadapa-cars-logo.webp",
+    "plate": "#ffffff",
+    "brand": "#5b4bff",
+    "desc": "A self-drive car rental website for Kadapa. Visitors explore the 7-seater Maruti Suzuki Ertiga in a 9-image gallery, choose self-drive or a trip with a driver, pick collection and return dates, and book in one tap on WhatsApp, with no app or sign-up.",
+    "tags": [
+      "Self-drive rentals",
+      "With-driver trips",
+      "Date & time booking",
+      "WhatsApp booking",
+      "9-image car gallery",
+      "Mobile-first, no sign-up"
+    ],
+    "shots": [
+      "assets/img/kadapa-shot-1.webp",
+      "assets/img/kadapa-shot-2.webp",
+      "assets/img/kadapa-shot-3.webp"
+    ],
+    "url": "https://kadapacars.com/",
+    "logoFile": "projects/kadapa-cars-logo.webp",
+    "logoSize": {
+      "w": 893,
+      "h": 463
+    },
+    "coverFile": "projects/kadapa-shot-1.webp",
+    "coverSize": {
+      "w": 597,
+      "h": 867
+    },
+    "shotFiles": [
+      "projects/kadapa-shot-1.webp",
+      "projects/kadapa-shot-2.webp",
+      "projects/kadapa-shot-3.webp"
+    ],
+    "shotSizes": [
+      {
+        "w": 597,
+        "h": 867
+      },
+      {
+        "w": 597,
+        "h": 870
+      },
+      {
+        "w": 600,
+        "h": 867
+      }
+    ],
+    "coverNote": "first gallery screenshot used as cover"
+  },
+  {
+    "name": "OCTO-SYNTH MK.IX",
+    "kind": "3D Biomechanical Robotics · Live",
+    "logo": "assets/img/octo-synth-logo.svg",
+    "plate": "#14161c",
+    "brand": "#e45626",
+    "embedUrl": "octopus-lab/index.html",
+    "blurb": "An interactive 600-part 3D biomechanical octopus robotics & CAD teardown lab running in WebGL, with 7 operating modes, real-time kinematic sliders, subsystem isolation, and procedural audio.",
+    "desc": "An interactive 600-part 3D biomechanical octopus robotics and CAD teardown laboratory built with Three.js and WebGL. Operate all 7 kinematic modes, scrub real-time explosion, petal deployment, and tele-optics sliders, isolate 6 internal subsystems, switch 3 studio lighting bays, and toggle procedural WebAudio mechanical foley.",
+    "tags": [
+      "600-part articulated 3D rig",
+      "7 live operating modes",
+      "Interactive CAD teardown",
+      "6 isolatable subsystems",
+      "Real-time kinematic sliders",
+      "3 studio lighting bays",
+      "Procedural WebAudio foley",
+      "Orbit & click-to-inspect"
+    ],
+    "url": "https://robot-octopus-mk9.syedabdulkareempersonal.workers.dev/",
+    "repo": "https://github.com/syedabdulkareempersonal-sketch/robot-octopus-mk9",
+    "logoFile": "projects/octo-synth-logo.svg",
+    "logoSize": {
+      "w": 256,
+      "h": 256
+    },
+    "coverFile": null,
+    "coverSize": null,
+    "shotFiles": [],
+    "shotSizes": [],
+    "coverNote": "no cover/screen on the live site (octo-synth.webp is HTTP 404); use logo + brand colours"
+  }
+]

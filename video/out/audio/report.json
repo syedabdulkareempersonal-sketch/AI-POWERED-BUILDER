@@ -1,0 +1,54 @@
+{
+  "music": {
+    "integrated_lufs": -16.0,
+    "loudness_range_lu": 1.2,
+    "true_peak_dbtp": -2.9,
+    "sample_peak_dbfs": -2.867039654649984,
+    "gain_db": 0.13005422640066105,
+    "max_gain_reduction_db": 0.0,
+    "limiter_ceiling_dbfs": -1.5,
+    "file": "/home/user/AI-POWERED-BUILDER/video/out/audio/music.wav",
+    "samples": 1440000,
+    "sample_rate": 48000,
+    "channels": 2,
+    "bit_depth": 16,
+    "duration_s": 30.0,
+    "final_integrated_lufs": -16.0,
+    "final_true_peak_dbtp": -2.9,
+    "final_sample_peak_dbfs": -2.867336527709309,
+    "final_lra_lu": 1.2,
+    "target_lufs": -16.0,
+    "tp_limit_dbtp": -1.0,
+    "dc_offset": [
+      -4.19635984632704e-05,
+      -4.1876792907714845e-05
+    ],
+    "max_abs_sample": 0.718841552734375,
+    "first_sample": [
+      0.0,
+      0.0
+    ],
+    "last_sample": [
+      0.0,
+      0.0
+    ]
+  },
+  "mix": {
+    "integrated_lufs": -16.0,
+    "loudness_range_lu": 1.2,
+    "true_peak_dbtp": -2.9,
+    "sample_peak_dbfs": -2.867071030101023,
+    "gain_db": 0.00026549760828548465,
+    "max_gain_reduction_db": 0.0,
+    "limiter_ceiling_dbfs": -1.5,
+    "file": "/home/user/AI-POWERED-BUILDER/video/out/audio/mix.wav",
+    "samples": 1440000,
+    "n_events": 0,
+    "final_integrated_lufs": -16.0,
+    "final_true_peak_dbtp": -2.9,
+    "final_sample_peak_dbfs": -2.867336527709309,
+    "final_lra_lu": 1.2,
+    "max_abs_sample": 0.718841552734375,
+    "any_clipped": false
+  }
+}

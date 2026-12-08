@@ -1,0 +1,2373 @@
+{
+  "viewport": {
+    "w": 390,
+    "h": 844,
+    "dpr": 3
+  },
+  "order": [
+    "hero",
+    "tools",
+    "services",
+    "marketing",
+    "about",
+    "work",
+    "toolkit"
+  ],
+  "segments": {
+    "hero": {
+      "file": "site/hero.png",
+      "cssW": 390,
+      "cssH": 1621,
+      "pxW": 1170,
+      "pxH": 4863,
+      "docY": 0
+    },
+    "tools": {
+      "file": "site/tools.png",
+      "cssW": 390,
+      "cssH": 127,
+      "pxW": 1170,
+      "pxH": 381,
+      "docY": 1621
+    },
+    "services": {
+      "file": "site/services.png",
+      "cssW": 390,
+      "cssH": 930,
+      "pxW": 1170,
+      "pxH": 2790,
+      "docY": 4575
+    },
+    "marketing": {
+      "file": "site/marketing.png",
+      "cssW": 390,
+      "cssH": 2400,
+      "pxW": 1170,
+      "pxH": 7200,
+      "docY": 5505
+    },
+    "about": {
+      "file": "site/about.png",
+      "cssW": 390,
+      "cssH": 1641,
+      "pxW": 1170,
+      "pxH": 4923,
+      "docY": 12289
+    },
+    "work": {
+      "file": "site/work.png",
+      "cssW": 390,
+      "cssH": 2827,
+      "pxW": 1170,
+      "pxH": 8481,
+      "docY": 1748
+    },
+    "toolkit": {
+      "file": "site/toolkit.png",
+      "cssW": 390,
+      "cssH": 1619,
+      "pxW": 1170,
+      "pxH": 4857,
+      "docY": 13930
+    },
+    "marketing-gads": {
+      "file": "site/marketing-gads.png",
+      "cssW": 390,
+      "cssH": 2331,
+      "pxW": 1170,
+      "pxH": 6993,
+      "docY": 5505
+    },
+    "marketing-meta": {
+      "file": "site/marketing-meta.png",
+      "cssW": 390,
+      "cssH": 2353,
+      "pxW": 1170,
+      "pxH": 7059,
+      "docY": 5505
+    },
+    "marketing-content": {
+      "file": "site/marketing-content.png",
+      "cssW": 390,
+      "cssH": 2331,
+      "pxW": 1170,
+      "pxH": 6993,
+      "docY": 5505
+    },
+    "nav": {
+      "file": "site/nav.png",
+      "cssW": 366,
+      "cssH": 58,
+      "pxW": 1098,
+      "pxH": 174
+    }
+  },
+  "rects": {
+    "hero": {
+      "status": {
+        "x": 104.06,
+        "y": 126.59,
+        "w": 181.88,
+        "h": 38.14
+      },
+      "copy": {
+        "x": 19.5,
+        "y": 126.59,
+        "w": 351,
+        "h": 333.13
+      },
+      "title": {
+        "x": 19.5,
+        "y": 188.73,
+        "w": 351,
+        "h": 94.13
+      },
+      "titleLine1": {
+        "x": 19.5,
+        "y": 188.73,
+        "w": 351,
+        "h": 43.11
+      },
+      "rot": {
+        "x": 19.5,
+        "y": 233.59,
+        "w": 351,
+        "h": 49.27
+      },
+      "sub": {
+        "x": 19.5,
+        "y": 308.86,
+        "w": 351,
+        "h": 74.39
+      },
+      "cta": {
+        "x": 19.5,
+        "y": 413.25,
+        "w": 351,
+        "h": 46.47
+      },
+      "ctaPrimary": {
+        "x": 29.94,
+        "y": 413.25,
+        "w": 164,
+        "h": 46.47
+      },
+      "ctaGhost": {
+        "x": 203.94,
+        "y": 413.25,
+        "w": 156.11,
+        "h": 46.47
+      },
+      "robot": {
+        "x": 19.5,
+        "y": 475.72,
+        "w": 351,
+        "h": 540
+      },
+      "deck": {
+        "x": 0,
+        "y": 1049.72,
+        "w": 390,
+        "h": 300
+      },
+      "stats": {
+        "x": 19.5,
+        "y": 1379.72,
+        "w": 351,
+        "h": 240.89
+      },
+      "statItems": [
+        {
+          "label": "Hours with AI (est.)",
+          "value": "8,167+",
+          "x": 19.5,
+          "y": 1379.72,
+          "w": 167.5,
+          "h": 110.59
+        },
+        {
+          "label": "Using AI daily since",
+          "value": "2022",
+          "x": 203,
+          "y": 1379.72,
+          "w": 167.5,
+          "h": 110.59
+        },
+        {
+          "label": "Products shipped",
+          "value": "6",
+          "x": 19.5,
+          "y": 1506.31,
+          "w": 167.5,
+          "h": 96.3
+        },
+        {
+          "label": "AI platforms daily",
+          "value": "4",
+          "x": 203,
+          "y": 1506.31,
+          "w": 167.5,
+          "h": 96.3
+        }
+      ],
+      "text": {
+        "status": "Open for new projects",
+        "title": "From Idea to Launch.Website.App.Product.Brand.",
+        "sub": "I'm Syed Abdul Kareem, an AI Product Engineer. I turn rough ideas into apps, websites, films and marketing that go live, fast."
+      },
+      "rotWord": "Launch.",
+      "hoursStat": "8,167+",
+      "robotMode": "webgl-live"
+    },
+    "tools": {
+      "label": {
+        "x": 0,
+        "y": 39.61,
+        "w": 390,
+        "h": 12
+      },
+      "rail": {
+        "x": 0,
+        "y": 77.61,
+        "w": 390,
+        "h": 49.25
+      },
+      "track": {
+        "x": -1443.07,
+        "y": 77.61,
+        "w": 3843.97,
+        "h": 49.25
+      },
+      "note": "the track is a GSAP marquee (xPercent 0 -> -50 over 42 s): item rects are for the captured frame only",
+      "items": [
+        {
+          "name": "Hugging Face",
+          "x": -141.16,
+          "y": 77.61,
+          "w": 169.17,
+          "h": 49.25
+        },
+        {
+          "name": "⚛React",
+          "x": 42.01,
+          "y": 77.61,
+          "w": 116.58,
+          "h": 49.25
+        },
+        {
+          "name": "🔥Firebase",
+          "x": 172.59,
+          "y": 77.61,
+          "w": 135.77,
+          "h": 49.25
+        },
+        {
+          "name": "JSJavaScript",
+          "x": 322.35,
+          "y": 77.61,
+          "w": 149.56,
+          "h": 49.25
+        }
+      ],
+      "itemsNote": "only the items overlapping the 0..390 css px frame are listed; the full track (12 items, then a cloned copy) is wider than the screen"
+    },
+    "services": {
+      "head": {
+        "x": 0,
+        "y": 90.17,
+        "w": 390,
+        "h": 177.59
+      },
+      "eyebrow": {
+        "x": 19.5,
+        "y": 90.17,
+        "w": 351,
+        "h": 12
+      },
+      "h2": {
+        "x": 19.5,
+        "y": 120.17,
+        "w": 351,
+        "h": 76
+      },
+      "lead": {
+        "x": 19.5,
+        "y": 218.17,
+        "w": 351,
+        "h": 49.59
+      },
+      "list": {
+        "x": 0,
+        "y": 323.77,
+        "w": 390,
+        "h": 606.02
+      },
+      "rows": [
+        {
+          "i": 0,
+          "n": "01",
+          "title": "AI App Development",
+          "sub": "Web and mobile apps",
+          "x": 19.5,
+          "y": 323.77,
+          "w": 351,
+          "h": 111.33,
+          "titleRect": {
+            "x": 67.5,
+            "y": 354.77,
+            "w": 243,
+            "h": 24.19
+          },
+          "subRect": {
+            "x": 67.5,
+            "y": 384.95,
+            "w": 243,
+            "h": 20.14
+          },
+          "numRect": {
+            "x": 19.5,
+            "y": 373.42,
+            "w": 34,
+            "h": 13
+          },
+          "goRect": {
+            "x": 324.5,
+            "y": 356.92,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "i": 1,
+          "n": "02",
+          "title": "AI Websites & Landing Pages",
+          "sub": "Fast and responsive",
+          "x": 19.5,
+          "y": 435.09,
+          "w": 351,
+          "h": 135.52,
+          "titleRect": {
+            "x": 67.5,
+            "y": 466.09,
+            "w": 243,
+            "h": 48.38
+          },
+          "subRect": {
+            "x": 67.5,
+            "y": 520.47,
+            "w": 243,
+            "h": 20.14
+          },
+          "numRect": {
+            "x": 19.5,
+            "y": 496.84,
+            "w": 34,
+            "h": 13
+          },
+          "goRect": {
+            "x": 324.5,
+            "y": 480.34,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "i": 2,
+          "n": "03",
+          "title": "AI Video Production",
+          "sub": "Reels and visual films",
+          "x": 19.5,
+          "y": 570.61,
+          "w": 351,
+          "h": 111.33,
+          "titleRect": {
+            "x": 67.5,
+            "y": 601.61,
+            "w": 243,
+            "h": 24.19
+          },
+          "subRect": {
+            "x": 67.5,
+            "y": 631.8,
+            "w": 243,
+            "h": 20.14
+          },
+          "numRect": {
+            "x": 19.5,
+            "y": 620.27,
+            "w": 34,
+            "h": 13
+          },
+          "goRect": {
+            "x": 324.5,
+            "y": 603.77,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "i": 3,
+          "n": "04",
+          "title": "AI Marketing & Brand Content",
+          "sub": "Visuals and creative assets",
+          "x": 19.5,
+          "y": 681.94,
+          "w": 351,
+          "h": 135.52,
+          "titleRect": {
+            "x": 67.5,
+            "y": 712.94,
+            "w": 243,
+            "h": 48.38
+          },
+          "subRect": {
+            "x": 67.5,
+            "y": 767.31,
+            "w": 243,
+            "h": 20.14
+          },
+          "numRect": {
+            "x": 19.5,
+            "y": 743.69,
+            "w": 34,
+            "h": 13
+          },
+          "goRect": {
+            "x": 324.5,
+            "y": 727.19,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "i": 4,
+          "n": "05",
+          "title": "Digital Marketing & Ads",
+          "sub": "SEO, social and paid",
+          "x": 19.5,
+          "y": 817.45,
+          "w": 351,
+          "h": 112.33,
+          "titleRect": {
+            "x": 67.5,
+            "y": 848.45,
+            "w": 243,
+            "h": 24.19
+          },
+          "subRect": {
+            "x": 67.5,
+            "y": 878.64,
+            "w": 243,
+            "h": 20.14
+          },
+          "numRect": {
+            "x": 19.5,
+            "y": 867.11,
+            "w": 34,
+            "h": 13
+          },
+          "goRect": {
+            "x": 324.5,
+            "y": 850.61,
+            "w": 46,
+            "h": 46
+          }
+        }
+      ],
+      "note": "on mobile (<=860px) the site hides the long description and tag chips of each row (display:none)"
+    },
+    "marketing": {
+      "head": {
+        "x": 0,
+        "y": 89.78,
+        "w": 390,
+        "h": 202.39
+      },
+      "eyebrow": {
+        "x": 19.5,
+        "y": 89.78,
+        "w": 351,
+        "h": 12
+      },
+      "h2": {
+        "x": 19.5,
+        "y": 119.78,
+        "w": 351,
+        "h": 76
+      },
+      "lead": {
+        "x": 19.5,
+        "y": 217.78,
+        "w": 351,
+        "h": 74.39
+      },
+      "funnel": {
+        "x": 0,
+        "y": 348.17,
+        "w": 390,
+        "h": 493.8
+      },
+      "funnelItems": [
+        {
+          "n": "01",
+          "title": "Get found",
+          "sub": "SEO and local search",
+          "x": 19.5,
+          "y": 354.17,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "02",
+          "title": "Get seen",
+          "sub": "Social media optimization",
+          "x": 203,
+          "y": 354.17,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "03",
+          "title": "Get clicks",
+          "sub": "Google and Meta Ads",
+          "x": 19.5,
+          "y": 523.73,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "04",
+          "title": "Get bookings",
+          "sub": "Landing pages and WhatsApp",
+          "x": 203,
+          "y": 523.73,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "05",
+          "title": "Get better",
+          "sub": "Analytics and testing",
+          "x": 19.5,
+          "y": 693.3,
+          "w": 167.5,
+          "h": 134.67
+        }
+      ],
+      "tabsWrap": {
+        "x": 19.5,
+        "y": 891.97,
+        "w": 351,
+        "h": 731.13
+      },
+      "tabs": [
+        {
+          "id": "seo",
+          "name": "SEO",
+          "tag": "Get found on Google",
+          "icon": "🔍",
+          "active": true,
+          "x": 19.5,
+          "y": 891.97,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 910.53,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "smo",
+          "name": "Social Media (SMO)",
+          "tag": "Get seen and remembered",
+          "icon": "📣",
+          "active": false,
+          "x": 19.5,
+          "y": 985.11,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1003.67,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "gads",
+          "name": "Google Ads",
+          "tag": "Get clicks from buyers",
+          "icon": "🎯",
+          "active": false,
+          "x": 19.5,
+          "y": 1078.25,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1096.81,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "meta",
+          "name": "Meta Ads",
+          "tag": "Get leads on Facebook and Instagram",
+          "icon": "🧲",
+          "active": false,
+          "x": 19.5,
+          "y": 1171.39,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1189.95,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "content",
+          "name": "Content & Copy",
+          "tag": "Say it clearly",
+          "icon": "✍️",
+          "active": false,
+          "x": 19.5,
+          "y": 1264.53,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1283.09,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "wa",
+          "name": "Email & WhatsApp",
+          "tag": "Stay in touch",
+          "icon": "💬",
+          "active": false,
+          "x": 19.5,
+          "y": 1357.67,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1376.23,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "an",
+          "name": "Analytics & CRO",
+          "tag": "Know what works",
+          "icon": "📊",
+          "active": false,
+          "x": 19.5,
+          "y": 1450.81,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1469.38,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "brand",
+          "name": "Brand & Creative",
+          "tag": "Look premium",
+          "icon": "🎨",
+          "active": false,
+          "x": 19.5,
+          "y": 1543.95,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1562.52,
+            "w": 42,
+            "h": 42
+          }
+        }
+      ],
+      "panel": {
+        "x": 19.5,
+        "y": 1641.09,
+        "w": 351,
+        "h": 758.41
+      },
+      "panelParts": {
+        "kicker": {
+          "x": 43.5,
+          "y": 1665.09,
+          "w": 163.88,
+          "h": 11.5
+        },
+        "title": {
+          "x": 43.5,
+          "y": 1688.59,
+          "w": 54.69,
+          "h": 30
+        },
+        "desc": {
+          "x": 43.5,
+          "y": 1734.59,
+          "w": 303,
+          "h": 79.03
+        },
+        "does": {
+          "x": 43.5,
+          "y": 1837.63,
+          "w": 303,
+          "h": 362
+        },
+        "doesItems": [
+          {
+            "text": "Keyword and competitor research",
+            "x": 43.5,
+            "y": 1837.63,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "On-page SEO: titles, meta, headings, schema",
+            "x": 43.5,
+            "y": 1891.88,
+            "w": 303,
+            "h": 67.5
+          },
+          {
+            "text": "Technical SEO: speed, mobile, crawlability, sitemap",
+            "x": 43.5,
+            "y": 1969.38,
+            "w": 303,
+            "h": 67.5
+          },
+          {
+            "text": "Local SEO and Google Business Profile",
+            "x": 43.5,
+            "y": 2046.88,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Content plans that match search intent",
+            "x": 43.5,
+            "y": 2101.13,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Search Console tracking and reports",
+            "x": 43.5,
+            "y": 2155.38,
+            "w": 303,
+            "h": 44.25
+          }
+        ],
+        "tools": {
+          "x": 43.5,
+          "y": 2221.63,
+          "w": 303,
+          "h": 83.88
+        },
+        "button": {
+          "x": 43.5,
+          "y": 2331.5,
+          "w": 148.75,
+          "h": 44
+        }
+      },
+      "panelText": {
+        "kicker": "Get found on Google",
+        "title": "SEO",
+        "button": "Discuss SEO"
+      },
+      "activeTab": "seo"
+    },
+    "about": {
+      "lanyard": {
+        "x": 19.5,
+        "y": 90.05,
+        "w": 351,
+        "h": 610
+      },
+      "swing": {
+        "x": 60,
+        "y": 0.05,
+        "w": 270,
+        "h": 658.53
+      },
+      "badge": {
+        "x": 70,
+        "y": 124.05,
+        "w": 250,
+        "h": 534.53
+      },
+      "badgeImg": {
+        "x": 85,
+        "y": 153.05,
+        "w": 220,
+        "h": 400
+      },
+      "badgeCaption": {
+        "x": 85,
+        "y": 553.05,
+        "w": 220,
+        "h": 90.53
+      },
+      "copy": {
+        "x": 19.5,
+        "y": 728.05,
+        "w": 351,
+        "h": 912.5
+      },
+      "eyebrow": {
+        "x": 19.5,
+        "y": 737.55,
+        "w": 254.13,
+        "h": 12
+      },
+      "hello": {
+        "x": 19.5,
+        "y": 778.39,
+        "w": 351,
+        "h": 174
+      },
+      "helloName": {
+        "x": 19.5,
+        "y": 813.39,
+        "w": 235.84,
+        "h": 90
+      },
+      "helloRole": {
+        "x": 19.5,
+        "y": 912.39,
+        "w": 351,
+        "h": 20
+      },
+      "lead": {
+        "x": 19.5,
+        "y": 978.39,
+        "w": 351,
+        "h": 111.56
+      },
+      "p": {
+        "x": 19.5,
+        "y": 1103.95,
+        "w": 351,
+        "h": 131.72
+      },
+      "journey": {
+        "x": 19.5,
+        "y": 1265.67,
+        "w": 351,
+        "h": 298.41
+      },
+      "journeyItems": [
+        {
+          "k": "2022",
+          "text": "Started using AI daily, from when ChatGPT opened to the public.",
+          "x": 42.5,
+          "y": 1265.67,
+          "w": 328,
+          "h": 90.69
+        },
+        {
+          "k": "2022 – 2026",
+          "text": "About 6 hours a day across Claude, ChatGPT, Antigravity and local models.",
+          "x": 42.5,
+          "y": 1356.36,
+          "w": 328,
+          "h": 90.69
+        },
+        {
+          "k": "Now",
+          "text": "Shipped TKPL, Kadapa Cars, CricApex, HOOR-E-AIN, WaqtOS and OCTO-SYNTH MK.IX with AI.",
+          "x": 42.5,
+          "y": 1447.05,
+          "w": 328,
+          "h": 117.03
+        }
+      ],
+      "cta": {
+        "x": 19.5,
+        "y": 1594.08,
+        "w": 351,
+        "h": 46.47
+      },
+      "text": {
+        "hello": "Hello, I'm Syed Abdul Kareem an AI Product Engineer",
+        "badge": "Syed Abdul KareemAI Product EngineerKadapa · India"
+      }
+    },
+    "work": {
+      "head": {
+        "x": 0,
+        "y": 89.86,
+        "w": 390,
+        "h": 177.59
+      },
+      "eyebrow": {
+        "x": 19.5,
+        "y": 89.86,
+        "w": 351,
+        "h": 12
+      },
+      "h2": {
+        "x": 19.5,
+        "y": 119.86,
+        "w": 351,
+        "h": 76
+      },
+      "lead": {
+        "x": 19.5,
+        "y": 217.86,
+        "w": 351,
+        "h": 49.59
+      },
+      "grid": {
+        "x": 0,
+        "y": 323.45,
+        "w": 390,
+        "h": 2503.72
+      },
+      "cards": [
+        {
+          "i": 0,
+          "name": "TKPL",
+          "kind": "Cricket League Platform",
+          "live": false,
+          "x": 19.5,
+          "y": 323.45,
+          "w": 351,
+          "h": 399.58,
+          "front": {
+            "x": 19.5,
+            "y": 451.45,
+            "w": 351,
+            "h": 271.58
+          },
+          "sheets": {
+            "x": 44.06,
+            "y": 323.45,
+            "w": 301.88,
+            "h": 287.69
+          },
+          "nameRect": {
+            "x": 38.5,
+            "y": 499.95,
+            "w": 313,
+            "h": 27.3
+          },
+          "kindRect": {
+            "x": 38.5,
+            "y": 474.45,
+            "w": 313,
+            "h": 11.5
+          },
+          "descRect": {
+            "x": 38.5,
+            "y": 533.25,
+            "w": 313,
+            "h": 45
+          },
+          "chipsRect": {
+            "x": 38.5,
+            "y": 598.25,
+            "w": 255,
+            "h": 103.78
+          }
+        },
+        {
+          "i": 1,
+          "name": "WaqtOS",
+          "kind": "Personal Operating System",
+          "live": false,
+          "x": 19.5,
+          "y": 751.03,
+          "w": 351,
+          "h": 378,
+          "front": {
+            "x": 19.5,
+            "y": 879.03,
+            "w": 351,
+            "h": 250
+          },
+          "sheets": {
+            "x": 44.06,
+            "y": 751.03,
+            "w": 301.88,
+            "h": 272.16
+          },
+          "nameRect": {
+            "x": 38.5,
+            "y": 942.55,
+            "w": 313,
+            "h": 27.3
+          },
+          "kindRect": {
+            "x": 38.5,
+            "y": 917.05,
+            "w": 313,
+            "h": 11.5
+          },
+          "descRect": {
+            "x": 38.5,
+            "y": 975.84,
+            "w": 313,
+            "h": 45
+          },
+          "chipsRect": {
+            "x": 38.5,
+            "y": 1040.84,
+            "w": 255,
+            "h": 67.19
+          }
+        },
+        {
+          "i": 2,
+          "name": "HOOR-E-AIN",
+          "kind": "App with AI Companion",
+          "live": false,
+          "x": 19.5,
+          "y": 1157.03,
+          "w": 351,
+          "h": 378,
+          "front": {
+            "x": 19.5,
+            "y": 1285.03,
+            "w": 351,
+            "h": 250
+          },
+          "sheets": {
+            "x": 44.06,
+            "y": 1157.03,
+            "w": 301.88,
+            "h": 272.16
+          },
+          "nameRect": {
+            "x": 38.5,
+            "y": 1348.55,
+            "w": 313,
+            "h": 27.3
+          },
+          "kindRect": {
+            "x": 38.5,
+            "y": 1323.05,
+            "w": 313,
+            "h": 11.5
+          },
+          "descRect": {
+            "x": 38.5,
+            "y": 1381.84,
+            "w": 313,
+            "h": 45
+          },
+          "chipsRect": {
+            "x": 38.5,
+            "y": 1446.84,
+            "w": 255,
+            "h": 67.19
+          }
+        },
+        {
+          "i": 3,
+          "name": "CricApex",
+          "kind": "Sports App",
+          "live": false,
+          "x": 19.5,
+          "y": 1563.03,
+          "w": 351,
+          "h": 399.58,
+          "front": {
+            "x": 19.5,
+            "y": 1691.03,
+            "w": 351,
+            "h": 271.58
+          },
+          "sheets": {
+            "x": 44.06,
+            "y": 1563.03,
+            "w": 301.88,
+            "h": 287.69
+          },
+          "nameRect": {
+            "x": 38.5,
+            "y": 1739.53,
+            "w": 313,
+            "h": 27.3
+          },
+          "kindRect": {
+            "x": 38.5,
+            "y": 1714.03,
+            "w": 313,
+            "h": 11.5
+          },
+          "descRect": {
+            "x": 38.5,
+            "y": 1772.83,
+            "w": 313,
+            "h": 45
+          },
+          "chipsRect": {
+            "x": 38.5,
+            "y": 1837.83,
+            "w": 255,
+            "h": 103.78
+          }
+        },
+        {
+          "i": 4,
+          "name": "Kadapa Cars",
+          "kind": "Car rental website · Live",
+          "live": true,
+          "x": 19.5,
+          "y": 1990.61,
+          "w": 351,
+          "h": 385.98,
+          "front": {
+            "x": 19.5,
+            "y": 2118.61,
+            "w": 351,
+            "h": 257.98
+          },
+          "sheets": {
+            "x": 44.06,
+            "y": 1990.61,
+            "w": 301.88,
+            "h": 277.91
+          },
+          "nameRect": {
+            "x": 38.5,
+            "y": 2190.11,
+            "w": 313,
+            "h": 27.3
+          },
+          "kindRect": {
+            "x": 38.5,
+            "y": 2164.61,
+            "w": 313,
+            "h": 11.5
+          },
+          "descRect": {
+            "x": 38.5,
+            "y": 2223.41,
+            "w": 313,
+            "h": 45
+          },
+          "chipsRect": {
+            "x": 38.5,
+            "y": 2288.41,
+            "w": 255,
+            "h": 67.19
+          }
+        },
+        {
+          "i": 5,
+          "name": "OCTO-SYNTH MK.IX",
+          "kind": "3D Biomechanical Robotics · Live",
+          "live": true,
+          "x": 19.5,
+          "y": 2404.59,
+          "w": 351,
+          "h": 422.58,
+          "front": {
+            "x": 19.5,
+            "y": 2532.59,
+            "w": 351,
+            "h": 294.58
+          },
+          "sheets": {
+            "x": 44.06,
+            "y": 2404.59,
+            "w": 301.88,
+            "h": 304.25
+          },
+          "nameRect": {
+            "x": 38.5,
+            "y": 2604.09,
+            "w": 313,
+            "h": 27.3
+          },
+          "kindRect": {
+            "x": 38.5,
+            "y": 2578.59,
+            "w": 313,
+            "h": 11.5
+          },
+          "descRect": {
+            "x": 38.5,
+            "y": 2637.39,
+            "w": 313,
+            "h": 45
+          },
+          "chipsRect": {
+            "x": 38.5,
+            "y": 2702.39,
+            "w": 255,
+            "h": 103.78
+          }
+        }
+      ]
+    },
+    "toolkit": {
+      "head": {
+        "x": 0,
+        "y": 89.55,
+        "w": 390,
+        "h": 177.59
+      },
+      "eyebrow": {
+        "x": 19.5,
+        "y": 89.55,
+        "w": 351,
+        "h": 12
+      },
+      "h2": {
+        "x": 19.5,
+        "y": 119.55,
+        "w": 351,
+        "h": 76
+      },
+      "lead": {
+        "x": 19.5,
+        "y": 217.55,
+        "w": 351,
+        "h": 49.59
+      },
+      "grid": {
+        "x": 0,
+        "y": 323.14,
+        "w": 390,
+        "h": 344.78
+      },
+      "cards": [
+        {
+          "name": "Claude Max",
+          "sub": "Daily use",
+          "x": 19.5,
+          "y": 323.14,
+          "w": 168.5,
+          "h": 154.59
+        },
+        {
+          "name": "ChatGPT Pro",
+          "sub": "Daily use",
+          "x": 202,
+          "y": 323.14,
+          "w": 168.5,
+          "h": 154.59
+        },
+        {
+          "name": "Google Antigravity Pro",
+          "sub": "Daily use",
+          "x": 19.5,
+          "y": 491.73,
+          "w": 168.5,
+          "h": 176.19
+        },
+        {
+          "name": "Open-source models",
+          "sub": "Run locally",
+          "x": 202,
+          "y": 491.73,
+          "w": 168.5,
+          "h": 176.19
+        }
+      ],
+      "chips": {
+        "x": 0,
+        "y": 707.92,
+        "w": 390,
+        "h": 392.13
+      },
+      "chipGroups": [
+        {
+          "title": "What I build with AI",
+          "chips": [
+            "Apps",
+            "Websites",
+            "Videos",
+            "Marketing content"
+          ],
+          "x": 19.5,
+          "y": 707.92,
+          "w": 351,
+          "h": 113.38
+        },
+        {
+          "title": "Tech used",
+          "chips": [
+            "HTML",
+            "CSS",
+            "JavaScript",
+            "React",
+            "Firebase"
+          ],
+          "x": 19.5,
+          "y": 847.3,
+          "w": 351,
+          "h": 113.38
+        },
+        {
+          "title": "Design & CMS",
+          "chips": [
+            "Canva",
+            "Figma",
+            "WordPress",
+            "Shopify",
+            "Webflow",
+            "Framer"
+          ],
+          "x": 19.5,
+          "y": 986.67,
+          "w": 351,
+          "h": 113.38
+        }
+      ],
+      "creds": {
+        "x": 0,
+        "y": 1156.05,
+        "w": 390,
+        "h": 462.73
+      },
+      "credItems": [
+        {
+          "k": "Degree",
+          "title": "Bachelor of Arts (BA)",
+          "meta": "Mar 2021 – Jul 2024 · CGPA 7.62",
+          "x": 19.5,
+          "y": 1156.05,
+          "w": 351,
+          "h": 193.73
+        },
+        {
+          "k": "Certificate",
+          "title": "Full Stack Digital Marketing Course",
+          "meta": "Nov 2024 – Apr 2025 · Grade A+",
+          "x": 19.5,
+          "y": 1363.78,
+          "w": 351,
+          "h": 255
+        }
+      ]
+    },
+    "marketing-gads": {
+      "head": {
+        "x": 0,
+        "y": 89.78,
+        "w": 390,
+        "h": 202.39
+      },
+      "eyebrow": {
+        "x": 19.5,
+        "y": 89.78,
+        "w": 351,
+        "h": 12
+      },
+      "h2": {
+        "x": 19.5,
+        "y": 119.78,
+        "w": 351,
+        "h": 76
+      },
+      "lead": {
+        "x": 19.5,
+        "y": 217.78,
+        "w": 351,
+        "h": 74.39
+      },
+      "funnel": {
+        "x": 0,
+        "y": 348.17,
+        "w": 390,
+        "h": 493.8
+      },
+      "funnelItems": [
+        {
+          "n": "01",
+          "title": "Get found",
+          "sub": "SEO and local search",
+          "x": 19.5,
+          "y": 354.17,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "02",
+          "title": "Get seen",
+          "sub": "Social media optimization",
+          "x": 203,
+          "y": 354.17,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "03",
+          "title": "Get clicks",
+          "sub": "Google and Meta Ads",
+          "x": 19.5,
+          "y": 523.73,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "04",
+          "title": "Get bookings",
+          "sub": "Landing pages and WhatsApp",
+          "x": 203,
+          "y": 523.73,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "05",
+          "title": "Get better",
+          "sub": "Analytics and testing",
+          "x": 19.5,
+          "y": 693.3,
+          "w": 167.5,
+          "h": 134.67
+        }
+      ],
+      "tabsWrap": {
+        "x": 19.5,
+        "y": 891.97,
+        "w": 351,
+        "h": 731.13
+      },
+      "tabs": [
+        {
+          "id": "seo",
+          "name": "SEO",
+          "tag": "Get found on Google",
+          "icon": "🔍",
+          "active": false,
+          "x": 19.5,
+          "y": 891.97,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 910.53,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "smo",
+          "name": "Social Media (SMO)",
+          "tag": "Get seen and remembered",
+          "icon": "📣",
+          "active": false,
+          "x": 19.5,
+          "y": 985.11,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1003.67,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "gads",
+          "name": "Google Ads",
+          "tag": "Get clicks from buyers",
+          "icon": "🎯",
+          "active": true,
+          "x": 19.5,
+          "y": 1078.25,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1096.81,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "meta",
+          "name": "Meta Ads",
+          "tag": "Get leads on Facebook and Instagram",
+          "icon": "🧲",
+          "active": false,
+          "x": 19.5,
+          "y": 1171.39,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1189.95,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "content",
+          "name": "Content & Copy",
+          "tag": "Say it clearly",
+          "icon": "✍️",
+          "active": false,
+          "x": 19.5,
+          "y": 1264.53,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1283.09,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "wa",
+          "name": "Email & WhatsApp",
+          "tag": "Stay in touch",
+          "icon": "💬",
+          "active": false,
+          "x": 19.5,
+          "y": 1357.67,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1376.23,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "an",
+          "name": "Analytics & CRO",
+          "tag": "Know what works",
+          "icon": "📊",
+          "active": false,
+          "x": 19.5,
+          "y": 1450.81,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1469.38,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "brand",
+          "name": "Brand & Creative",
+          "tag": "Look premium",
+          "icon": "🎨",
+          "active": false,
+          "x": 19.5,
+          "y": 1543.95,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1562.52,
+            "w": 42,
+            "h": 42
+          }
+        }
+      ],
+      "panel": {
+        "x": 19.5,
+        "y": 1641.09,
+        "w": 351,
+        "h": 690.22
+      },
+      "panelParts": {
+        "kicker": {
+          "x": 43.5,
+          "y": 1665.09,
+          "w": 189.75,
+          "h": 11.5
+        },
+        "title": {
+          "x": 43.5,
+          "y": 1688.59,
+          "w": 141.63,
+          "h": 30
+        },
+        "desc": {
+          "x": 43.5,
+          "y": 1734.59,
+          "w": 303,
+          "h": 79.03
+        },
+        "does": {
+          "x": 43.5,
+          "y": 1837.63,
+          "w": 303,
+          "h": 315.5
+        },
+        "doesItems": [
+          {
+            "text": "Search, Display and YouTube campaigns",
+            "x": 43.5,
+            "y": 1837.63,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Keyword and negative keyword planning",
+            "x": 43.5,
+            "y": 1891.88,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Ad copy and extensions",
+            "x": 43.5,
+            "y": 1946.13,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Conversion tracking setup",
+            "x": 43.5,
+            "y": 2000.38,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Budget and bidding strategy",
+            "x": 43.5,
+            "y": 2054.63,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "A/B testing and weekly optimization",
+            "x": 43.5,
+            "y": 2108.88,
+            "w": 303,
+            "h": 44.25
+          }
+        ],
+        "tools": {
+          "x": 43.5,
+          "y": 2175.13,
+          "w": 282.47,
+          "h": 62.19
+        },
+        "button": {
+          "x": 43.5,
+          "y": 2263.31,
+          "w": 195.34,
+          "h": 44
+        }
+      },
+      "panelText": {
+        "kicker": "Get clicks from buyers",
+        "title": "Google Ads",
+        "button": "Discuss Google Ads"
+      },
+      "activeTab": "gads"
+    },
+    "marketing-meta": {
+      "head": {
+        "x": 0,
+        "y": 89.78,
+        "w": 390,
+        "h": 202.39
+      },
+      "eyebrow": {
+        "x": 19.5,
+        "y": 89.78,
+        "w": 351,
+        "h": 12
+      },
+      "h2": {
+        "x": 19.5,
+        "y": 119.78,
+        "w": 351,
+        "h": 76
+      },
+      "lead": {
+        "x": 19.5,
+        "y": 217.78,
+        "w": 351,
+        "h": 74.39
+      },
+      "funnel": {
+        "x": 0,
+        "y": 348.17,
+        "w": 390,
+        "h": 493.8
+      },
+      "funnelItems": [
+        {
+          "n": "01",
+          "title": "Get found",
+          "sub": "SEO and local search",
+          "x": 19.5,
+          "y": 354.17,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "02",
+          "title": "Get seen",
+          "sub": "Social media optimization",
+          "x": 203,
+          "y": 354.17,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "03",
+          "title": "Get clicks",
+          "sub": "Google and Meta Ads",
+          "x": 19.5,
+          "y": 523.73,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "04",
+          "title": "Get bookings",
+          "sub": "Landing pages and WhatsApp",
+          "x": 203,
+          "y": 523.73,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "05",
+          "title": "Get better",
+          "sub": "Analytics and testing",
+          "x": 19.5,
+          "y": 693.3,
+          "w": 167.5,
+          "h": 134.67
+        }
+      ],
+      "tabsWrap": {
+        "x": 19.5,
+        "y": 891.97,
+        "w": 351,
+        "h": 731.13
+      },
+      "tabs": [
+        {
+          "id": "seo",
+          "name": "SEO",
+          "tag": "Get found on Google",
+          "icon": "🔍",
+          "active": false,
+          "x": 19.5,
+          "y": 891.97,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 910.53,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "smo",
+          "name": "Social Media (SMO)",
+          "tag": "Get seen and remembered",
+          "icon": "📣",
+          "active": false,
+          "x": 19.5,
+          "y": 985.11,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1003.67,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "gads",
+          "name": "Google Ads",
+          "tag": "Get clicks from buyers",
+          "icon": "🎯",
+          "active": false,
+          "x": 19.5,
+          "y": 1078.25,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1096.81,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "meta",
+          "name": "Meta Ads",
+          "tag": "Get leads on Facebook and Instagram",
+          "icon": "🧲",
+          "active": true,
+          "x": 19.5,
+          "y": 1171.39,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1189.95,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "content",
+          "name": "Content & Copy",
+          "tag": "Say it clearly",
+          "icon": "✍️",
+          "active": false,
+          "x": 19.5,
+          "y": 1264.53,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1283.09,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "wa",
+          "name": "Email & WhatsApp",
+          "tag": "Stay in touch",
+          "icon": "💬",
+          "active": false,
+          "x": 19.5,
+          "y": 1357.67,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1376.23,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "an",
+          "name": "Analytics & CRO",
+          "tag": "Know what works",
+          "icon": "📊",
+          "active": false,
+          "x": 19.5,
+          "y": 1450.81,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1469.38,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "brand",
+          "name": "Brand & Creative",
+          "tag": "Look premium",
+          "icon": "🎨",
+          "active": false,
+          "x": 19.5,
+          "y": 1543.95,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1562.52,
+            "w": 42,
+            "h": 42
+          }
+        }
+      ],
+      "panel": {
+        "x": 19.5,
+        "y": 1641.09,
+        "w": 351,
+        "h": 711.91
+      },
+      "panelParts": {
+        "kicker": {
+          "x": 43.5,
+          "y": 1665.09,
+          "w": 301.88,
+          "h": 11.5
+        },
+        "title": {
+          "x": 43.5,
+          "y": 1688.59,
+          "w": 116.19,
+          "h": 30
+        },
+        "desc": {
+          "x": 43.5,
+          "y": 1734.59,
+          "w": 303,
+          "h": 79.03
+        },
+        "does": {
+          "x": 43.5,
+          "y": 1837.63,
+          "w": 303,
+          "h": 315.5
+        },
+        "doesItems": [
+          {
+            "text": "Facebook and Instagram campaigns",
+            "x": 43.5,
+            "y": 1837.63,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Audience targeting and lookalikes",
+            "x": 43.5,
+            "y": 1891.88,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Creative testing: image, video, reels",
+            "x": 43.5,
+            "y": 1946.13,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Retargeting website visitors",
+            "x": 43.5,
+            "y": 2000.38,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Lead forms and click-to-WhatsApp ads",
+            "x": 43.5,
+            "y": 2054.63,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Pixel and conversion tracking",
+            "x": 43.5,
+            "y": 2108.88,
+            "w": 303,
+            "h": 44.25
+          }
+        ],
+        "tools": {
+          "x": 43.5,
+          "y": 2175.13,
+          "w": 303,
+          "h": 83.88
+        },
+        "button": {
+          "x": 43.5,
+          "y": 2285,
+          "w": 181.73,
+          "h": 44
+        }
+      },
+      "panelText": {
+        "kicker": "Get leads on Facebook and Instagram",
+        "title": "Meta Ads",
+        "button": "Discuss Meta Ads"
+      },
+      "activeTab": "meta"
+    },
+    "marketing-content": {
+      "head": {
+        "x": 0,
+        "y": 89.78,
+        "w": 390,
+        "h": 202.39
+      },
+      "eyebrow": {
+        "x": 19.5,
+        "y": 89.78,
+        "w": 351,
+        "h": 12
+      },
+      "h2": {
+        "x": 19.5,
+        "y": 119.78,
+        "w": 351,
+        "h": 76
+      },
+      "lead": {
+        "x": 19.5,
+        "y": 217.78,
+        "w": 351,
+        "h": 74.39
+      },
+      "funnel": {
+        "x": 0,
+        "y": 348.17,
+        "w": 390,
+        "h": 493.8
+      },
+      "funnelItems": [
+        {
+          "n": "01",
+          "title": "Get found",
+          "sub": "SEO and local search",
+          "x": 19.5,
+          "y": 354.17,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "02",
+          "title": "Get seen",
+          "sub": "Social media optimization",
+          "x": 203,
+          "y": 354.17,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "03",
+          "title": "Get clicks",
+          "sub": "Google and Meta Ads",
+          "x": 19.5,
+          "y": 523.73,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "04",
+          "title": "Get bookings",
+          "sub": "Landing pages and WhatsApp",
+          "x": 203,
+          "y": 523.73,
+          "w": 167.5,
+          "h": 153.56
+        },
+        {
+          "n": "05",
+          "title": "Get better",
+          "sub": "Analytics and testing",
+          "x": 19.5,
+          "y": 693.3,
+          "w": 167.5,
+          "h": 134.67
+        }
+      ],
+      "tabsWrap": {
+        "x": 19.5,
+        "y": 891.97,
+        "w": 351,
+        "h": 731.13
+      },
+      "tabs": [
+        {
+          "id": "seo",
+          "name": "SEO",
+          "tag": "Get found on Google",
+          "icon": "🔍",
+          "active": false,
+          "x": 19.5,
+          "y": 891.97,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 910.53,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "smo",
+          "name": "Social Media (SMO)",
+          "tag": "Get seen and remembered",
+          "icon": "📣",
+          "active": false,
+          "x": 19.5,
+          "y": 985.11,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1003.67,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "gads",
+          "name": "Google Ads",
+          "tag": "Get clicks from buyers",
+          "icon": "🎯",
+          "active": false,
+          "x": 19.5,
+          "y": 1078.25,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1096.81,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "meta",
+          "name": "Meta Ads",
+          "tag": "Get leads on Facebook and Instagram",
+          "icon": "🧲",
+          "active": false,
+          "x": 19.5,
+          "y": 1171.39,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1189.95,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "content",
+          "name": "Content & Copy",
+          "tag": "Say it clearly",
+          "icon": "✍️",
+          "active": true,
+          "x": 19.5,
+          "y": 1264.53,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1283.09,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "wa",
+          "name": "Email & WhatsApp",
+          "tag": "Stay in touch",
+          "icon": "💬",
+          "active": false,
+          "x": 19.5,
+          "y": 1357.67,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1376.23,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "an",
+          "name": "Analytics & CRO",
+          "tag": "Know what works",
+          "icon": "📊",
+          "active": false,
+          "x": 19.5,
+          "y": 1450.81,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1469.38,
+            "w": 42,
+            "h": 42
+          }
+        },
+        {
+          "id": "brand",
+          "name": "Brand & Creative",
+          "tag": "Look premium",
+          "icon": "🎨",
+          "active": false,
+          "x": 19.5,
+          "y": 1543.95,
+          "w": 351,
+          "h": 79.14,
+          "iconRect": {
+            "x": 35.5,
+            "y": 1562.52,
+            "w": 42,
+            "h": 42
+          }
+        }
+      ],
+      "panel": {
+        "x": 19.5,
+        "y": 1641.09,
+        "w": 351,
+        "h": 690.22
+      },
+      "panelParts": {
+        "kicker": {
+          "x": 43.5,
+          "y": 1665.09,
+          "w": 120.75,
+          "h": 11.5
+        },
+        "title": {
+          "x": 43.5,
+          "y": 1688.59,
+          "w": 192.17,
+          "h": 30
+        },
+        "desc": {
+          "x": 43.5,
+          "y": 1734.59,
+          "w": 303,
+          "h": 79.03
+        },
+        "does": {
+          "x": 43.5,
+          "y": 1837.63,
+          "w": 303,
+          "h": 315.5
+        },
+        "doesItems": [
+          {
+            "text": "Website and landing page copy",
+            "x": 43.5,
+            "y": 1837.63,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Blog and SEO articles",
+            "x": 43.5,
+            "y": 1891.88,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Ad copy and hooks",
+            "x": 43.5,
+            "y": 1946.13,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Video scripts and captions",
+            "x": 43.5,
+            "y": 2000.38,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Product descriptions",
+            "x": 43.5,
+            "y": 2054.63,
+            "w": 303,
+            "h": 44.25
+          },
+          {
+            "text": "Brand voice guide",
+            "x": 43.5,
+            "y": 2108.88,
+            "w": 303,
+            "h": 44.25
+          }
+        ],
+        "tools": {
+          "x": 43.5,
+          "y": 2175.13,
+          "w": 193.44,
+          "h": 62.19
+        },
+        "button": {
+          "x": 43.5,
+          "y": 2263.31,
+          "w": 222.38,
+          "h": 44
+        }
+      },
+      "panelText": {
+        "kicker": "Say it clearly",
+        "title": "Content & Copy",
+        "button": "Discuss Content & Copy"
+      },
+      "activeTab": "content"
+    },
+    "nav": {
+      "pill": {
+        "x": 0,
+        "y": 0,
+        "w": 366,
+        "h": 58
+      },
+      "viewportX": 12,
+      "viewportY": 14,
+      "mark": {
+        "x": 7,
+        "y": 8,
+        "w": 42,
+        "h": 42
+      },
+      "theme": {
+        "x": 57,
+        "y": 8,
+        "w": 42,
+        "h": 42
+      },
+      "cta": {
+        "x": 265,
+        "y": 7,
+        "w": 44,
+        "h": 44
+      },
+      "burger": {
+        "x": 317,
+        "y": 8,
+        "w": 42,
+        "h": 42
+      },
+      "note": "nav.png is the 366x58 css px pill as rendered at scrollY=0 on a 390 px wide screen (12 px from each side, 14 px from the top); the nav links collapse into the burger menu on mobile"
+    }
+  },
+  "meta": {
+    "url": "https://syedabdulkareemportfolio.syedabdulkareempersonal.workers.dev/",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
+    "theme": "dark",
+    "robot": "webgl-live",
+    "clock": "pinned 2026-12-07T12:00Z (hours stat = 8,167)",
+    "heroWord": "Launch.",
+    "hoursStat": "8,167+",
+    "pageOrderOnSite": [
+      "hero",
+      "tools",
+      "work",
+      "services",
+      "marketing",
+      "reel",
+      "process",
+      "about",
+      "toolkit",
+      "contact"
+    ],
+    "note": "every rect is in css px relative to ITS segment top-left (x 0..390); multiply by 3 for png px"
+  }
+}

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="#262932"/>
+      <stop offset="100%" stop-color="#111318"/>
+    </radialGradient>
+    <linearGradient id="ceramic" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#faf8f3"/>
+      <stop offset="55%" stop-color="#e7e3da"/>
+      <stop offset="100%" stop-color="#c6c0b4"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff6b38"/>
+      <stop offset="100%" stop-color="#c84317"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="44" fill="url(#bg)"/>
+  <!-- Calibration Orbit Ring -->
+  <circle cx="128" cy="126" r="92" stroke="#e45626" stroke-opacity="0.28" stroke-width="2" stroke-dasharray="6 8"/>
+  <circle cx="128" cy="126" r="72" stroke="#faf8f3" stroke-opacity="0.14" stroke-width="1.5"/>
+  <!-- 8 Articulated Biomechanical Tentacles -->
+  <g stroke="url(#ceramic)" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M98 136 C74 146, 54 166, 44 190 C40 198, 50 205, 58 197"/>
+    <path d="M108 144 C92 162, 76 184, 72 208 C70 216, 82 219, 86 209"/>
+    <path d="M119 148 C113 172, 108 192, 110 214"/>
+    <path d="M137 148 C143 172, 148 192, 146 214"/>
+    <path d="M148 144 C164 162, 180 184, 184 208 C186 216, 174 219, 170 209"/>
+    <path d="M158 136 C182 146, 202 166, 212 190 C216 198, 206 205, 198 197"/>
+  </g>
+  <!-- Ventral Crimson Suction Accents -->
+  <g fill="#e45626">
+    <circle cx="58" cy="172" r="3.2"/>
+    <circle cx="82" cy="186" r="3.2"/>
+    <circle cx="111" cy="194" r="3"/>
+    <circle cx="145" cy="194" r="3"/>
+    <circle cx="174" cy="186" r="3.2"/>
+    <circle cx="198" cy="172" r="3.2"/>
+  </g>
+  <!-- Mantle Ceramic Dome Petals -->
+  <path d="M128 42 C164 42, 186 72, 184 112 C182 134, 162 150, 128 150 C94 150, 74 134, 72 112 C70 72, 92 42, 128 42 Z" fill="url(#ceramic)"/>
+  <!-- Petal Seam Lines -->
+  <path d="M128 42 V150 M96 52 C104 82, 104 118, 98 145 M160 52 C152 82, 152 118, 158 145" stroke="#1d2026" stroke-width="3" stroke-opacity="0.72"/>
+  <!-- Tactical Hazard Stripe -->
+  <rect x="111" y="57" width="34" height="8" rx="4" fill="url(#accent)"/>
+  <!-- Dual Stereoscopic Sapphire Optics Pods -->
+  <g>
+    <circle cx="104" cy="116" r="14" fill="#181b21" stroke="#c84317" stroke-width="2.5"/>
+    <circle cx="104" cy="116" r="7.5" fill="#1f4978"/>
+    <circle cx="101.5" cy="113.5" r="2.8" fill="#8ae4ff"/>
+    <circle cx="152" cy="116" r="14" fill="#181b21" stroke="#c84317" stroke-width="2.5"/>
+    <circle cx="152" cy="116" r="7.5" fill="#1f4978"/>
+    <circle cx="149.5" cy="113.5" r="2.8" fill="#8ae4ff"/>
+  </g>
+  <!-- MK.IX Badge -->
+  <text x="128" y="238" text-anchor="middle" font-family="ui-monospace, Consolas, monospace" font-size="14" font-weight="700" letter-spacing="3" fill="#e45626">MK.IX</text>
+</svg>
