@@ -10,14 +10,15 @@
      11.20  page {y: work, z 1, bar 0}; pose {540,1000,1}                       (boundary state)
      11.50  camera starts the fly-down past TKPL · WaqtOS · HOOR-E-AIN · CricApex
      11.75  metric #1 in (count 0.75 s, six bars rise in order); each card: in S..S+.25, out S+1.25..S+1.5 (1.5 s apart)
-     13.25  metric #2 in  · camera lands + pushes into Kadapa Cars (z 1.55)     slide + count
+     13.25  metric #2 in  · camera lands + pushes into Kadapa Cars (z 1.4, whole card in the free band under the upper card)
      13.50  chip "Kadapa Cars · live" pops (as the camera lands); leaves with metric #2 at 14.50–14.75
      14.25  camera hop Kadapa → OCTO-SYNTH, lands 15.0 (z dips to 1.28, then pushes back in)
      14.75  metric #3 in
      15.00  chip "OCTO-SYNTH · 600 parts · 7 modes" pops (as the camera lands); leaves with metric #3 at 16.00–16.25
-     16.25  metric #4 in · camera pulls back (z 1.4→1 by 16.95) and scrolls up to the section top
-     17.55  page back at {work, z 1}; metric #4 leaves 17.50–17.75
-     17.80  boundary state again                                                (S4 takes over)
+     16.00  camera starts the pull-back (z 1.4→1 by 17.0) and scrolls up to the section top (smoothstep, 1.8 s: no whip)
+     16.25  metric #4 in (shield 0.25–0.8, check lands 0.75–1.1)
+     17.50  metric #4 leaves 17.50–17.75
+     17.80  page back at {work, z 1}; boundary state again                       (S4 takes over)
    ══════════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';

@@ -18,6 +18,7 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ?
   const errs = []; page.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
   await page.goto(srv.url); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
   const files = [];
+  for (let k = 0; k < 2; k++) { await page.evaluate((t) => window.__frame(t), times[0]); await page.screenshot({ type: 'jpeg', quality: 40 }); } // warm-up (first shot of a fresh page can be partially unrastered)
   for (const t of times) {
     await page.evaluate(([t, label]) => {
       window.__frame(t);

@@ -21,6 +21,8 @@ const ROOT = path.join(__dirname, '..');
       const page = await ctx.newPage();
       page.on('pageerror', (e) => errs.add(e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.add(m.text()); });
       await page.goto(srv.url); await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+      // warm-up: Chromium can raster huge page images lazily, so the FIRST screenshot of a fresh page may be incomplete.
+      for (let k = 0; k < 2; k++) { await page.evaluate((t) => window.__frame(t), a / T.fps); await page.screenshot({ type: 'jpeg', quality: 40 }); }
       for (let i = a; i < b; i++) {
         await page.evaluate((t) => window.__frame(t), i / T.fps);
         const buf = await page.screenshot(fmt === 'jpeg' ? { type: 'jpeg', quality: 97 } : { type: 'png' });
