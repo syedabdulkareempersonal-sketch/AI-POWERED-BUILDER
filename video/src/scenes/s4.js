@@ -245,7 +245,9 @@ const SLIDE = 24;                                      // px the card content sl
         const gi = tr[i], go = tr[i + 1];                 // incoming / outgoing progress of this screen
         let x = 0, o = 1, px = 0, tx = 0;
         if (gi < 1) {                                      // slides in from the right, plate/tile lag at different speeds
-          x = (1 - gi) * SCR.w * 0.55; px = (1 - gi) * 70; tx = (1 - gi) * 150; o = i === 0 ? clamp(gi * 4) : 1;   // swaps: incoming slab is opaque (outgoing stays under it) — no overprinted text
+          if (i === 0) { x = (1 - gi) * SCR.w * 0.55; o = clamp(gi * 4); }
+          else { x = (1 - gi) * SCR.w; o = gi > 0 ? 1 : 0; }   // swaps: incoming slab slides in from fully off-screen, opaque (outgoing stays under it) — no overprinted text, nothing visible before its window
+          px = (1 - gi) * 70; tx = (1 - gi) * 150;
         }
         if (go > 0) {                                      // slides out to the left
           if (i < S.screens.length - 1) { x = -go * SCR.w * 0.3; px = -go * 40; tx = -go * 90; }

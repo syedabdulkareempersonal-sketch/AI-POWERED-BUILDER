@@ -1,4 +1,4 @@
-/* Render the video:  node tools/render.cjs [--workers 4] [--from 0] [--to 900] [--frames DIR] [--out FILE] [--audio WAV] [--crf 17] [--encode-only] [--format png|jpeg] [--no-blur] [--blur-min 28]
+/* Render the video:  node tools/render.cjs [--workers 4] [--from 0] [--to 900] [--frames DIR] [--out FILE] [--audio WAV] [--crf 17] [--encode-only] [--format png|jpeg] [--no-blur] [--blur-min 28] [--shutter 0.4] [--blur-step 3.5]
    Frames are PNG (lossless) -> libx264 yuv420p (bt709). */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -13,6 +13,7 @@ const ROOT = path.join(__dirname, '..');
   const fmt = arg('format', 'png');
   const BLUR = !arg('no-blur', false), BLUR_MIN = Number(arg('blur-min', 28));   // motion blur: 180-degree shutter, temporal supersampling where the camera moves fast
   const os = require('os'); const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mblur-'));
+  const SHUTTER = Number(arg('shutter', 0.4)), STEP = Number(arg('blur-step', 3.5));   // shutter = fraction of a frame interval; STEP = max px between samples
   let blurred = 0, maxSpeed = 0;
   if (!arg('encode-only', false)) {
     const srv = await serve(); const browser = await chromium.launch();
@@ -33,14 +34,16 @@ const ROOT = path.join(__dirname, '..');
           return Math.abs(b.page.y - a.page.y) * P.k * z * s + Math.abs(b.page.z - a.page.z) * 500 * s + Math.hypot(b.pose.x - a.pose.x, b.pose.y - a.pose.y) + Math.abs(b.pose.s - a.pose.s) * 600;
         };
       });
+      // pre-roll: a worker that starts mid-video first plays the 30 frames before its range (discarded) so layer raster history matches a sequential render
+      for (let i = Math.max(0, a - 30); w > 0 && i < a; i++) { await page.evaluate((t) => window.__frame(t), i / T.fps); await page.screenshot({ type: 'jpeg', quality: 30 }); }
       for (let i = a; i < b; i++) {
         const tc = i / T.fps;
         const sp = BLUR ? await page.evaluate((t) => window.__speed(t), tc) : 0;
         let buf;
         if (BLUR && sp > BLUR_MIN) {
-          const N = Math.min(12, Math.ceil(sp * 0.5 / 9) + 1), dir = path.join(tmpRoot, `w${w}`); fs.mkdirSync(dir, { recursive: true });
+          const N = Math.min(24, Math.ceil(sp * SHUTTER / STEP) + 1), dir = path.join(tmpRoot, `w${w}`); fs.mkdirSync(dir, { recursive: true });
           for (let k = 0; k < N; k++) {
-            const tk = Math.min(T.duration - 1 / T.fps, Math.max(0, tc + (k / (N - 1) - 0.5) * 0.5 / T.fps));
+            const tk = Math.min(T.duration - 1 / T.fps, Math.max(0, tc + (k / (N - 1) - 0.5) * SHUTTER / T.fps));
             await page.evaluate((t) => window.__frame(t), tk);
             fs.writeFileSync(path.join(dir, `${k}.png`), await page.screenshot({ type: 'png' }));
           }
