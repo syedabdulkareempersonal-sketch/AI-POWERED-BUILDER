@@ -3,8 +3,8 @@
     "integrated_lufs": -16.0,
     "loudness_range_lu": 1.2,
     "true_peak_dbtp": -2.9,
-    "sample_peak_dbfs": -2.867039654649984,
-    "gain_db": 0.13005422640066105,
+    "sample_peak_dbfs": -2.875065746316394,
+    "gain_db": 0.12202813473425123,
     "max_gain_reduction_db": 0.0,
     "limiter_ceiling_dbfs": -1.5,
     "file": "/home/user/AI-POWERED-BUILDER/video/out/audio/music.wav",
@@ -15,15 +15,15 @@
     "duration_s": 30.0,
     "final_integrated_lufs": -16.0,
     "final_true_peak_dbtp": -2.9,
-    "final_sample_peak_dbfs": -2.867336527709309,
+    "final_sample_peak_dbfs": -2.8754528030211275,
     "final_lra_lu": 1.2,
     "target_lufs": -16.0,
     "tp_limit_dbtp": -1.0,
     "dc_offset": [
-      -4.19635984632704e-05,
-      -4.1876792907714845e-05
+      -3.976287841796875e-05,
+      -3.967147403293186e-05
     ],
-    "max_abs_sample": 0.718841552734375,
+    "max_abs_sample": 0.718170166015625,
     "first_sample": [
       0.0,
       0.0
@@ -37,8 +37,8 @@
     "integrated_lufs": -16.0,
     "loudness_range_lu": 1.2,
     "true_peak_dbtp": -2.9,
-    "sample_peak_dbfs": -2.886293315280299,
-    "gain_db": -0.018956787570989612,
+    "sample_peak_dbfs": -2.9003203839968084,
+    "gain_db": -0.02486758097568049,
     "max_gain_reduction_db": 0.0,
     "limiter_ceiling_dbfs": -1.5,
     "file": "/home/user/AI-POWERED-BUILDER/video/out/audio/mix.wav",
@@ -46,9 +46,9 @@
     "n_events": 60,
     "final_integrated_lufs": -16.0,
     "final_true_peak_dbtp": -2.9,
-    "final_sample_peak_dbfs": -2.8865326875553663,
+    "final_sample_peak_dbfs": -2.900587528224089,
     "final_lra_lu": 1.2,
-    "max_abs_sample": 0.717254638671875,
+    "max_abs_sample": 0.716094970703125,
     "any_clipped": false
   }
 }

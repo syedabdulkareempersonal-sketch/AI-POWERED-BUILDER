@@ -121,14 +121,14 @@
     {
       "t": 1.0,
       "type": "settle",
-      "peak_dbfs": -16.0
+      "peak_dbfs": -14.0
     },
     {
       "t": 1.0,
       "end": 1.6,
       "type": "typing",
       "count": 60,
-      "peak_dbfs": -32.0,
+      "peak_dbfs": -26.0,
       "times": [
         1.0322,
         1.0566,
@@ -209,8 +209,8 @@
       "t": 28.5,
       "type": "tap",
       "peak_dbfs": [
-        -19.0,
-        -25.0
+        -16.0,
+        -21.0
       ]
     }
   ],

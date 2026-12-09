@@ -731,7 +731,7 @@ ACCENT_LEVELS = {
 KICK_PEAK_DB = -23.5      # dBFS-ish (bed units) peak of the kick in scenes 2-3 (x1.35 later)
 SHAKER_PEAK_DB = -26.5
 PLUCK_DB = -14.5          # arp RMS (2-28 s) re pad RMS
-TICK_PEAK_DB = -32.0       # per tick; overlapping ticks in the dense middle reach ~ -28..-30 dBFS
+TICK_PEAK_DB = -26.0       # per tick (audible but soft); overlapping ticks in the dense middle reach ~ -22..-24 dBFS
 
 
 def build_bed(rng_seed=SEED):
@@ -826,8 +826,8 @@ def render_fixed_cues(out, timing):
     cues.append(dict(t=c["t"], end=c["end"], type="slide-up", peak_dbfs=-26.0))
     # settle thump at 1.00
     c = fixed["settle"]
-    place(out, thump(96.0, 54.0, 0.30, 0.075, True, 1), c["t"], -16.0)
-    cues.append(dict(t=c["t"], type="settle", peak_dbfs=-16.0))
+    place(out, thump(96.0, 54.0, 0.30, 0.075, True, 1), c["t"], -14.0)
+    cues.append(dict(t=c["t"], type="settle", peak_dbfs=-14.0))
     # typing: 60 ticks 1.00-1.60 (eased density)
     c = fixed["typing"]
     rng = np.random.RandomState(SEED + 11)
@@ -841,15 +841,15 @@ def render_fixed_cues(out, timing):
                      times=[round(float(x), 4) for x in tt]))
     # enter: soft click + rising two-note blip at 1.60
     c = fixed["enter"]
-    place(out, soft_click(), c["t"], -24.0)
-    place(out, blip(79), c["t"] + 0.045, -27.0)       # G5
-    place(out, blip(86), c["t"] + 0.105, -26.0)       # D6 (rising)
+    place(out, soft_click(), c["t"], -19.0)
+    place(out, blip(79), c["t"] + 0.045, -23.0)       # G5
+    place(out, blip(86), c["t"] + 0.105, -22.0)       # D6 (rising)
     cues.append(dict(t=c["t"], type="enter", click_t=c["t"], blip_t=[c["t"] + 0.045, c["t"] + 0.105], midi=[79, 86]))
     # tap: soft thump + glassy ping at 28.50
     c = fixed["tap"]
-    place(out, thump(120.0, 66.0, 0.2, 0.05, True, 2), c["t"], -19.0)
-    place(out, glass_ping(84), c["t"] + 0.004, -25.0)   # C6 (chord tone of Fmaj7)
-    cues.append(dict(t=c["t"], type="tap", peak_dbfs=[-19.0, -25.0]))
+    place(out, thump(120.0, 66.0, 0.2, 0.05, True, 2), c["t"], -16.0)
+    place(out, glass_ping(84), c["t"] + 0.004, -21.0)   # C6 (chord tone of Fmaj7)
+    cues.append(dict(t=c["t"], type="tap", peak_dbfs=[-16.0, -21.0]))
     return cues
 
 

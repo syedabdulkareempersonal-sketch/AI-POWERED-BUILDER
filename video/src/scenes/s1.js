@@ -237,11 +237,11 @@
       V.vis(S.shock, t < 1.0 ? 0 : 0.55 * (1 - p(t, 1.0, 1.6, ease.out)));
 
       /* ===== screen layer: start page, focus ring, loader ===== */
-      V.vis(S.start, 1 - p(t, 1.6, 1.7, ease.out));
+      V.vis(S.start, 1 - p(t, 1.6, 1.8, ease.inOut));
       const fIn = p(t, 1.0, 1.15, ease.out), fOut = p(t, 1.6, 1.8, ease.in);
       V.vis(S.focus, fIn * (1 - fOut) * (0.75 + 0.25 * KICK(t - 1.0, 0.12)));
       const lp = p(t, 1.6, 1.95, ease.out);
-      const lo = p(t, 1.6, 1.7, ease.out) * (1 - p(t, 1.95, 2.15, ease.inOut));
+      const lo = p(t, 1.6, 1.8, ease.inOut) * (1 - p(t, 1.95, 2.15, ease.inOut));
       V.vis(S.loader, lo);
       S.ldRing.style.strokeDashoffset = (327 * (1 - lp)).toFixed(2);
       const pct = String(Math.round(lp * 100));
@@ -313,7 +313,8 @@
     },
 
     /* ───────── rig state ───────── */
-    pose(t) { return { x: 540, y: 1130 + slideOffset(t), s: 0.78, rx: 0, ry: 0, rz: 0, o: 1 }; },
+    pose(t) { const u = clamp((t - 2.8) / 1.0), fl = Math.pow(Math.sin(Math.PI * u), 2);   // 10 px float during the hero hold (zero at 2.8 and 3.8 = boundary table exact)
+      return { x: 540, y: 1130 + slideOffset(t) - 10 * fl, s: 0.78, rx: 0, ry: 0, rz: 0, o: 1 }; },
     page(t) { return { y: 0, z: 1, fx: 0.5, fy: 0.5, bar: 1, navO: p(t, 2.0, 2.25, ease.out) }; },
 
     sfx: [

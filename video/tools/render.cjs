@@ -1,4 +1,4 @@
-/* Render the video:  node tools/render.cjs [--workers 4] [--from 0] [--to 900] [--frames DIR] [--out FILE] [--audio WAV] [--crf 17] [--encode-only] [--format png|jpeg]
+/* Render the video:  node tools/render.cjs [--workers 4] [--from 0] [--to 900] [--frames DIR] [--out FILE] [--audio WAV] [--crf 17] [--encode-only] [--format png|jpeg] [--no-blur] [--blur-min 28]
    Frames are PNG (lossless) -> libx264 yuv420p (bt709). */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -11,6 +11,9 @@ const ROOT = path.join(__dirname, '..');
   const out = path.resolve(arg('out', path.join(ROOT, 'out/showcase.mp4')));
   const from = Number(arg('from', 0)), to = Number(arg('to', T.frames)), workers = Number(arg('workers', 4));
   const fmt = arg('format', 'png');
+  const BLUR = !arg('no-blur', false), BLUR_MIN = Number(arg('blur-min', 28));   // motion blur: 180-degree shutter, temporal supersampling where the camera moves fast
+  const os = require('os'); const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mblur-'));
+  let blurred = 0, maxSpeed = 0;
   if (!arg('encode-only', false)) {
     const srv = await serve(); const browser = await chromium.launch();
     let done = 0; const t0 = Date.now(); const errs = new Set();
@@ -23,16 +26,38 @@ const ROOT = path.join(__dirname, '..');
       await page.goto(srv.url); await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
       // warm-up: Chromium can raster huge page images lazily, so the FIRST screenshot of a fresh page may be incomplete.
       for (let k = 0; k < 2; k++) { await page.evaluate((t) => window.__frame(t), a / T.fps); await page.screenshot({ type: 'jpeg', quality: 40 }); }
+      // stage-px/frame the phone + page content moves at t (pure function of t, from the rig)
+      await page.evaluate(() => {
+        window.__speed = (t) => {
+          const h = 1 / 60, a = V.rig(Math.max(0, t - h)), b = V.rig(t + h), P = V.PHONE, s = (a.pose.s + b.pose.s) / 2, z = (a.page.z + b.page.z) / 2;
+          return Math.abs(b.page.y - a.page.y) * P.k * z * s + Math.abs(b.page.z - a.page.z) * 500 * s + Math.hypot(b.pose.x - a.pose.x, b.pose.y - a.pose.y) + Math.abs(b.pose.s - a.pose.s) * 600;
+        };
+      });
       for (let i = a; i < b; i++) {
-        await page.evaluate((t) => window.__frame(t), i / T.fps);
-        const buf = await page.screenshot(fmt === 'jpeg' ? { type: 'jpeg', quality: 97 } : { type: 'png' });
+        const tc = i / T.fps;
+        const sp = BLUR ? await page.evaluate((t) => window.__speed(t), tc) : 0;
+        let buf;
+        if (BLUR && sp > BLUR_MIN) {
+          const N = Math.min(12, Math.ceil(sp * 0.5 / 9) + 1), dir = path.join(tmpRoot, `w${w}`); fs.mkdirSync(dir, { recursive: true });
+          for (let k = 0; k < N; k++) {
+            const tk = Math.min(T.duration - 1 / T.fps, Math.max(0, tc + (k / (N - 1) - 0.5) * 0.5 / T.fps));
+            await page.evaluate((t) => window.__frame(t), tk);
+            fs.writeFileSync(path.join(dir, `${k}.png`), await page.screenshot({ type: 'png' }));
+          }
+          const o = path.join(dir, 'avg.png');
+          cp.execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-start_number', '0', '-i', path.join(dir, '%d.png'), '-vf', `tmix=frames=${N},select='eq(n,${N - 1})'`, '-frames:v', '1', o]);
+          buf = fs.readFileSync(o); blurred++; maxSpeed = Math.max(maxSpeed, sp);
+        } else {
+          await page.evaluate((t) => window.__frame(t), tc);
+          buf = await page.screenshot(fmt === 'jpeg' ? { type: 'jpeg', quality: 97 } : { type: 'png' });
+        }
         fs.writeFileSync(path.join(framesDir, `${String(i).padStart(5, '0')}.${fmt === 'jpeg' ? 'jpg' : 'png'}`), buf);
         if (++done % 30 === 0) { const el = (Date.now() - t0) / 1000; process.stdout.write(`\r${done}/${to - from} frames  ${(done / el).toFixed(2)} fps  eta ${(((to - from) - done) / (done / el)).toFixed(0)}s   `); }
       }
       await ctx.close();
     };
     await Promise.all(Array.from({ length: workers }, (_, w) => worker(w)));
-    await browser.close(); srv.close(); console.log('\nframes done'); if (errs.size) console.log('PAGE ERRORS:', [...errs].join(' | '));
+    await browser.close(); srv.close(); fs.rmSync(tmpRoot, { recursive: true, force: true }); console.log('\nframes done' + (BLUR ? ` (motion blur on ${blurred} frames, peak ${maxSpeed.toFixed(0)} px/frame)` : '')); if (errs.size) console.log('PAGE ERRORS:', [...errs].join(' | '));
   }
   if (to - from === T.frames || arg('encode-only', false)) {
     const audio = arg('audio', null);

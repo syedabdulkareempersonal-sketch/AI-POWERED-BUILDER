@@ -173,7 +173,7 @@
       const tidy = p(t, T_TIDY, T_TIDY + D_TIDY, ease.smooth);   // smoothstep: ≤ 1.5× average speed (≈ 48 px/frame)
 
       /* screen frost: 0.72 as the phone recedes (its real-site text no longer fights the kinetic words), 0.92 once the lockup lands */
-      vis(D.cover, 0.72 * p(t, 25.1, 25.5, ease.out) + 0.2 * p(t, 27.5, 28.2, ease.inOut));
+      vis(D.cover, 0.72 * p(t, 24.85, 25.25, ease.inOut) + 0.2 * p(t, 27.5, 28.2, ease.inOut));
 
       /* ── 25.00 hit: light line + backing glow ── */
       {
@@ -200,7 +200,7 @@
         const wd = D.widths[i];
         const sx0 = Math.min(1.12, (MAXW - 12) / wd);                 // never grows past the 60 px margins
         let y = 0;
-        for (let j = i + 1; j < D.n; j++) y -= D.pitch * p(t, T_WORD0 + j * T_STEP, T_WORD0 + j * T_STEP + 0.3, ease.outExpo);
+        for (let j = i + 1; j < D.n; j++) y -= D.pitch * p(t, T_WORD0 + j * T_STEP, T_WORD0 + j * T_STEP + 0.3, ease.smooth);   // soft start: the stack glides up instead of kicking
         y -= D.shift * tidy;
         const dy = y + 40 * (1 - s);
         xf(w.e, { y: dy, sx: lerp(sx0, 1, s), sy: lerp(1.12, 1, s) });
@@ -253,8 +253,9 @@
         } else vis(D.ring, 0);
 
         // finger touch dot
-        const din = p(t, T_DOT_IN[0], T_DOT_IN[1], ease.out), rel = p(t, T_RELEASE, T_RELEASE + 0.3, ease.out);
-        xf(D.touch, { s: (0.55 + 0.45 * din) * (1 - 0.12 * pressDown * (1 - rel)) * (1 + 0.18 * rel) });
+        const din = p(t, 28.05, T_DOT_IN[1], ease.out), rel = p(t, T_RELEASE, T_RELEASE + 0.3, ease.out);
+        const trav = p(t, 28.05, 28.5, ease.inOut);                      // finger glides in from below-right and lands exactly on the tap point at 28.50
+        xf(D.touch, { x: (1 - trav) * 84, y: (1 - trav) * 150, s: (0.55 + 0.45 * din) * (1 - 0.12 * pressDown * (1 - rel)) * (1 + 0.18 * rel) });
         vis(D.touch, din * (1 - rel));
 
         // glow bloom (settles into a slow breathe)

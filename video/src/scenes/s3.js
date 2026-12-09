@@ -322,7 +322,6 @@
     },
 
     /* core's outgoing caption drifts 18 px up while it fades; finish the fade a hair early so no visible text sits above the top margin */
-    captionOpacity(t) { return 1 - p(t, 17.8, 17.97, V.ease.in); },
 
     page(t) {
       const c = camera(t);

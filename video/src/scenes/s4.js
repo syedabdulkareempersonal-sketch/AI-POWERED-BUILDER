@@ -32,7 +32,7 @@
 const SLIDE = 24;                                      // px the card content slides on a swap
 
   /* sway amplitude window: exactly 0 at 18.2 and at 24.8, 1 in the middle, smooth */
-  const amp = (t) => p(t, T0 + W, T0 + W + 1.2, ease.inOut) * (1 - p(t, T1 - W - 1.2, T1 - W, ease.inOut));
+  const amp = (t) => p(t, T0 + W, T0 + W + 1.2, ease.inOut) * (1 - p(t, T1 - W - 0.6, T1 - W, ease.inOut));
 
   /* typing: eased progress; tick times = instant each new character lands */
   const typeProg = (t) => p(t, TYPE_A, TYPE_B, ease.inOut);
@@ -112,11 +112,11 @@ const SLIDE = 24;                                      // px the card content sl
     const a = amp(t);
     return {
       x: BASE.x,
-      y: BASE.y + a * 5.5 * Math.sin(TAU * t / 3.9 + 0.7),
+      y: BASE.y + a * 12 * Math.sin(TAU * t / 3.9 + 0.7),
       s: BASE.s,
-      rx: BASE.rx + a * 1.5 * Math.sin(TAU * t / 6.1 + 1.9),
-      ry: BASE.ry + a * 1.5 * Math.sin(TAU * t / 4.7 + 0.4),
-      rz: BASE.rz + a * 1.5 * Math.sin(TAU * t / 5.3 + 2.6),
+      rx: BASE.rx + a * 3.2 * Math.sin(TAU * t / 5.1 + 1.9),
+      ry: BASE.ry + a * 4.5 * Math.sin(TAU * t / 4.3 + 0.4),
+      rz: BASE.rz + a * 1.8 * Math.sin(TAU * t / 4.9 + 2.6),
     };
   };
 
@@ -245,13 +245,13 @@ const SLIDE = 24;                                      // px the card content sl
         const gi = tr[i], go = tr[i + 1];                 // incoming / outgoing progress of this screen
         let x = 0, o = 1, px = 0, tx = 0;
         if (gi < 1) {                                      // slides in from the right, plate/tile lag at different speeds
-          x = (1 - gi) * SCR.w * 0.55; px = (1 - gi) * 70; tx = (1 - gi) * 150; o = clamp(gi * 4);
+          x = (1 - gi) * SCR.w * 0.55; px = (1 - gi) * 70; tx = (1 - gi) * 150; o = i === 0 ? clamp(gi * 4) : 1;   // swaps: incoming slab is opaque (outgoing stays under it) — no overprinted text
         }
         if (go > 0) {                                      // slides out to the left
-          x = -go * SCR.w * 0.3; px = -go * 40; tx = -go * 90;
+          if (i < S.screens.length - 1) { x = -go * SCR.w * 0.3; px = -go * 40; tx = -go * 90; }
           /* a swap keeps the outgoing screen opaque underneath the incoming one (fading it would let the page strip show
              through on the left); only the final exit fades, revealing the page for S5's depth ghost */
-          o = i < S.screens.length - 1 ? (go >= 1 ? 0 : 1) : 1 - ease.in(clamp((go - 0.25) / 0.75));
+          o = i < S.screens.length - 1 ? (go >= 1 ? 0 : 1) : 1;   // last screen stays whole; S5's navy frost + the phone's own dissolve take it from here
         }
         const bob = Math.sin(TAU * t / 3.4 + i * 1.7);
         s.el.style.transform = `translate3d(${x.toFixed(2)}px,0,0)`;
@@ -264,7 +264,7 @@ const SLIDE = 24;                                      // px the card content sl
       const cardPar = parallax(own, 150, 1.25, 540, 1520);
       const dIn = t - CARD_T, sp0 = spring(dIn, 190, 20);
       let so = p(t, CARD_T, CARD_T + 0.25, ease.out), sy = (1 - sp0) * 22, ss = 0.95 + 0.05 * sp0;
-      const qx = p(t, T1 - W, T1, ease.inOut);                 // leaves with the phone (rig recedes immediately), clear before S5's caption lands at 25.0
+      const qx = p(t, T1, T1 + W, ease.inOut);                 // lingers through the beat (T=25 keeps a readable anchor), lifts away over the 12-frame window
       so *= 1 - qx; sy += -qx * 34;
       SWAPS.forEach((Sw) => { const d = t - Sw; if (d > 0) sy -= 7 * (d / 0.08) * Math.exp(1 - d / 0.08); });
       S.shell.style.transformOrigin = '50% 50%';
@@ -302,7 +302,7 @@ const SLIDE = 24;                                      // px the card content sl
       const sp = spring(pIn, 200, 18);
       let po = p(t, PILL_T, PILL_T + 0.2, ease.out);
       let py = (1 - sp) * 16, ps = 0.9 + 0.1 * sp;
-      const pq = p(t, T1 - W, T1, ease.inOut);
+      const pq = p(t, T1, T1 + W, ease.inOut);
       po *= 1 - pq; py += -pq * 26;
       S.pill.el.style.transformOrigin = '100% 50%';
       xf(S.pill.el, { x: pillPar.dx, y: py + pillPar.dy, s: ps });

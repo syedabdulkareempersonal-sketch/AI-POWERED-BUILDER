@@ -44,6 +44,8 @@
     back: (p, s = 1.0) => { const c3 = s + 1; return 1 + c3 * Math.pow(p - 1, 3) + s * Math.pow(p - 1, 2); }, // out-back, ends exactly at 1
     smooth: (p) => p * p * (3 - 2 * p),
   };
+  /** zero start slope (cubic ease-in), then out-back tail (~1.9 % overshoot): used for transitions INTO a springIn scene. */
+  ease.springInOut = (x) => (x < 0.5 ? 0.5 * Math.pow(2 * x, 3) : 0.5 + 0.5 * ease.back(2 * x - 1, 1.0));
   /** eased progress of t over [a,b] (clamped 0..1). */
   const p = V.p = (t, a, b, e = ease.inOut) => (b === a ? (t >= b ? 1 : 0) : e(clamp((t - a) / (b - a))));
   /** keyframes: track(t, [[t0,v0],[t1,v1,easeFn?],...]) — eased between keys (ease taken from the LATER key, default inOut). */
@@ -146,8 +148,10 @@
       const T = S[i].end;
       if (t >= T - W && t <= T + W) {
         const a = stateOf(S[i], T - W), b = stateOf(S[i + 1], T + W);
-        const q = p(t, T - W, T + W, S[i + 1].springIn ? (x) => ease.back(x, 1.0) : ease.inOut);
-        return { pose: blendObj(a.pose, b.pose, q), page: blendObj(a.page, b.page, q), blending: true, from: i, q };
+        const q = p(t, T - W, T + W, S[i + 1].springIn ? ease.springInOut : ease.inOut);
+        const pose = blendObj(a.pose, b.pose, q);
+        pose.o = lerp(a.pose.o, b.pose.o, ease.smooth(clamp((t - (T - W)) / (2 * W))));   // opacity dissolves evenly over the 12 frames (not with the pose's fast middle)
+        return { pose, page: blendObj(a.page, b.page, q), blending: true, from: i, q };
       }
     }
     const i = sceneIndex(t);
@@ -155,14 +159,15 @@
   };
 
   /* ───────── hit accents (visual) ───────── */
-  const HIT_COLORS = ['3,105,161', '3,105,161', '3,105,161', '212,175,55'];
+  const HIT_COLORS = ['3,105,161', '3,105,161', '3,105,161', '3,105,161'];   // all primary blue: gold over navy turned murky olive
   const gamma = (dt, peak) => (dt <= 0 ? 0 : (dt / peak) * Math.exp(1 - dt / peak));
   V.hitFx = (t) => {
     let pulse = 0, flash = 0, color = HIT_COLORS[0];
     V.T.hits.forEach((T, i) => {
       const dt = t - T;
       pulse += 0.025 * gamma(dt, 0.07);                       // phone scale pulse +2.5 % peak ~2 frames after T
-      if (dt >= 0 && dt < 0.27) { const f = 0.34 * Math.pow(1 - dt / 0.27, 2); if (f > flash) { flash = f; color = HIT_COLORS[i] || HIT_COLORS[0]; } }
+      { const dv = dt + 1 / 30;                                   // flash starts 1 frame before the beat, 3-frame attack, 8-frame decay (no single-frame jump)
+        if (dv >= 0 && dv < 0.3) { const att = ease.out(clamp(dv / 0.1)); const f = 0.34 * att * Math.pow(1 - clamp((dv - 0.033) / 0.267), 2); if (f > flash) { flash = f; color = HIT_COLORS[i] || HIT_COLORS[0]; } } }
     });
     return { pulse, flash, color };
   };
@@ -210,7 +215,7 @@
     // browser bar collapse
     const bar = $('bar'), b = clamp(pg.bar);
     bar.style.transform = `translate3d(0,${(-(1 - b) * 150).toFixed(1)}px,0)`;
-    bar.style.opacity = String(clamp(b * 1.4));
+    bar.style.opacity = String(clamp((b - 0.55) * 3.3));   // gone before it slides over the clock / island
     // fixed pill-nav (site's own floating nav), sits under the bar
     const nav = $('page-nav');
     nav.style.transform = `translate3d(0,${(offset + 6).toFixed(1)}px,0) scale(${k})`;
@@ -229,12 +234,13 @@
       const e = V.captionEls[i];
       const sc = V.scenes[i];
       // 12-frame budget per boundary: outgoing fades over [T−W, T], incoming over [T, T+W] (6 f each, no muddy overlap)
-      const inP = i === 0 ? p(t, 0.5, 0.8, ease.out) : p(t, s.start, s.start + W, ease.out);
-      const outP = i === V.T.scenes.length - 1 ? 0 : p(t, s.end - W, s.end, ease.in);
+      const PAD = 0.035;  // 1.5-frame overlap so the caption slot is never empty on the beat
+      const inP = i === 0 ? p(t, 0.5, 0.8, ease.out) : p(t, s.start - PAD, s.start + W, ease.out);
+      const outP = i === V.T.scenes.length - 1 ? 0 : p(t, s.end - W, s.end + PAD, ease.in);
       let o = inP * (1 - outP);
       if (sc && sc.captionOpacity) o *= clamp(sc.captionOpacity(t));
       V.vis(e, o);
-      const dy = (1 - inP) * 18 - outP * 18;
+      const dy = (1 - inP) * 18 - outP * 10;   // outgoing lifts only 10 px so its top never crosses the 96 px margin while visible
       e.style.transform = `translate3d(0,${dy.toFixed(1)}px,0)`;
     });
   }

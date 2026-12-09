@@ -18,8 +18,8 @@ Timing convention
 
 Levels (peak, dBFS, absolute - the bed is normalised to -16 LUFS / peak ~ -3 dBFS, "re bed" = re. its
 -1 dBFS ceiling; `gain` is added):
-    pop -23 (the brief's "-22 dB re bed")  tick -32  click -24  whoosh -26  slide -27  swell -24
-    count -31  settle -16  tap thump -19 + ping -25
+    pop -22 (the brief's "-22 dB re bed")  tick -27  click -21  whoosh -24  slide -25  swell -24
+    count -26  settle -15  tap thump -17 + ping -23
 
 Behaviour
   * pop   : soft marimba/glass pluck (~120 ms) on a chord tone of the CURRENT bar's chord; without `note`
@@ -44,8 +44,8 @@ sys.path.insert(0, HERE)            # python3 -I does not add the script dir its
 import music as M                   # noqa: E402  (shared DSP: synth voices, loudness, limiter)
 
 ROOT = M.ROOT
-PEAKS = dict(pop=-23.0, tick=-32.0, click=-24.0, whoosh=-26.0, slide=-27.0, swell=-24.0, count=-31.0,
-             settle=-16.0, tap=-19.0)
+PEAKS = dict(pop=-22.0, tick=-27.0, click=-21.0, whoosh=-24.0, slide=-25.0, swell=-24.0, count=-26.0,
+             settle=-15.0, tap=-17.0)
 TYPES = tuple(PEAKS)
 POP_MOTIF = [0, 2, 1, 3, 2, 4, 3, 1]          # indices into the chord-tone list (rises, dips, rises ...)
 PENTA = [0, 2, 4, 7, 9]
