@@ -18,7 +18,7 @@ node tools/verify.cjs --step 0.1                      # layout audit: safe zone,
 node tools/collect-sfx.cjs                            # scenes' sound cues -> out/sfx.json
 python3 -I tools/music.py                             # synthesized music bed -> out/audio/music.wav
 python3 -I tools/mix_sfx.py --sfx out/sfx.json --music out/audio/music.wav --out out/audio/mix.wav
-node tools/render.cjs --workers 4 --audio out/audio/mix.wav   # 900 PNG frames -> out/showcase.mp4
+node tools/render.cjs --workers 2 --audio out/audio/mix.wav   # 900 PNG frames -> out/showcase.mp4 (~10 min; --workers 1 is the most exact)
 node tools/framediff.cjs                              # hard-cut detector over out/frames (--frames DIR)
 ```
 
@@ -29,6 +29,11 @@ node tools/snap.cjs --t 12.5 --out /tmp/snap          # one frame as PNG (starts
 node tools/snap.cjs --range 10.8,11.2,0.0333 --sheet 4 --label --out /tmp/sheet   # labelled contact sheet
 node tools/determinism.cjs                            # renders forward vs reverse; PASS if PSNR >= 45 dB
 ```
+
+Motion blur: frames where the phone/page moves faster than 28 px/frame are rendered as a 144-degree-shutter average of
+temporal sub-frames (`--no-blur`, `--blur-min`, `--shutter`, `--blur-step` to tune). Chromium's layer raster has a little
+history dependence, so each worker warms up and pre-rolls 30 frames before its range; use `--workers 1` for a bit-exact
+sequential render.
 
 ## Change the words or add real results
 
@@ -67,3 +72,12 @@ Re-capture the site (e.g. after the live site changes): `node tools/capture-site
 * Plus Jakarta Sans headlines, Inter body. Overlay text ≥ 48 px. Nothing in the bottom 12 % (y > 1688).
 * One continuous camera: transitions are 12-frame slides/zooms/crossfades, spring or ease-in-out, never linear, no hard cuts.
 * 120 BPM music; beat-synced accent on each scene change (4, 11, 18, 25 s). No voice-over.
+
+## Notes
+
+* The phone shows captures of the live site (`src/assets/site/`). The hours counter was captured at a pinned clock (8,167+, as
+  labelled "(est.)" on the site); re-capture with `CAPTURE_CLOCK=live node tools/capture-site.cjs` to show today's value.
+* WaqtOS / HOOR-E-AIN / CricApex have no cover images on the site, so Scene 4 uses their real logos on a brand-colour wash plus the real
+  work-card crop.
+* The music is synthesized (`tools/music.py`, deterministic) and checked by analysis (-16 LUFS, accents within 1 ms of 4/11/18/25 s),
+  not by ear: have a listen before publishing.
