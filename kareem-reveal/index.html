@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KAREEM — Cinematic Nano-Particle Reveal</title>
+<meta name="claude:search" content="A real-time cinematic title sequence rendered in the browser with WebGL. Glass-and-metal letters spelling KAREEM stamp onto a black screen one at a time, then thousands of crimson, cyan and silver particles swirl across the frame and assemble into a portrait. It plays automatically and can be replayed; a motion-graphics intro or film title card.">
+<meta name="description" content="A 100% code-driven cinematic title sequence: metallic letter stamping and a GPU nano-particle portrait reveal.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="css/reveal.css">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="preload" href="assets/meta.json" as="fetch" crossorigin>
+</head>
+<body>
+<main class="stage" id="stage">
+  <canvas id="scene" class="scene" aria-label="Cinematic reveal of the name KAREEM and a portrait assembled from particles" role="img"></canvas>
+</main>
+
+<div class="loader" id="loader" aria-live="polite">
+  <div class="loader__bar"><span id="loaderBar"></span></div>
+  <p class="loader__label">Loading</p>
+</div>
+
+<button class="replay" id="replay" type="button" aria-label="Replay the sequence">
+  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" fill="currentColor"/></svg>
+  <span>Replay</span>
+</button>
+
+<div class="hud" id="hud" aria-hidden="true"></div>
+
+<noscript><p class="noscript">This sequence is rendered in real time and needs JavaScript.</p></noscript>
+
+<script src="vendor/gsap.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

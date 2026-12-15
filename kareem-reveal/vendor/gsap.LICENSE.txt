@@ -1,0 +1,2 @@
+GSAP 3.15.1 (gsap.min.js) - https://gsap.com
+Distributed under the GreenSock "Standard no charge" license: https://gsap.com/standard-license

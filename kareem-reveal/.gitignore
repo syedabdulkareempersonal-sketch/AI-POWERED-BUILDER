@@ -1,0 +1,8 @@
+# QA / capture output (regenerate with tools/qa.cjs and tools/capture.cjs)
+tools/qa-report/
+out/
+*.mp4
+*.webm
+# python bytecode
+__pycache__/
+*.pyc

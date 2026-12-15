@@ -1,0 +1,127 @@
+# KAREEM — cinematic nano-particle reveal
+
+A 30-second, fully code-driven title sequence that runs in the browser. Glass-and-metal letters
+stamp **K → A → R → E → E → M** onto a black frame one at a time. The word then gives its energy
+to a swarm of nano-particles that sweeps across the whole frame and physically flies in to
+assemble the portrait from the reference image. Every frame is rendered live. Once the particles
+have landed and built the portrait, a short refine pass sharpens it to the reference pixels and a
+sweep restores the word's reflections, so the held final frame matches the reference composition.
+
+```
+BLACK SCREEN → LETTER-BY-LETTER METALLIC STAMPING → COMPLETE KAREEM TYPOGRAPHY
+→ NANO-PARTICLE EXPANSION → PARTICLE-BASED PORTRAIT RECONSTRUCTION → EXACT FINAL REFERENCE IMAGE
+```
+
+## Run it
+
+No build step and no runtime dependencies (three.js r160 and GSAP 3 are vendored).
+
+```sh
+cd kareem-reveal
+node tools/serve.cjs 8123          # or: python3 -m http.server 8123
+# open http://127.0.0.1:8123/
+```
+
+ES modules need an HTTP origin, so opening `index.html` from disk does not work.
+
+| key | action |
+|---|---|
+| Space | play / pause |
+| R | replay from the start |
+| ← / → | step 1 s (Shift: 0.1 s) |
+| D | timing HUD |
+
+| URL parameter | effect |
+|---|---|
+| `?tier=full\|lite\|canvas` | force a rendering tier |
+| `?t=12.5` | start paused at a time |
+| `?debug` | HUD with time, phase, tier and fps |
+| `?loop` | loop the sequence |
+| `?capture&w=1920&h=1080` | deterministic mode for frame capture: no clock, frames rendered on demand through `window.__kareem.renderAt(t)` |
+
+With `prefers-reduced-motion`, the page opens on the final composition and offers a replay button.
+
+## Sequence
+
+| time (s) | phase | what happens |
+|---|---|---|
+| 0 – 2.6 | 01 intro | black frame, faint dust, a controlled horizontal light sweep (crimson → cyan) |
+| 2.3 – 7.6 | 02 stamping | each letter glints in the dark, flies in from depth along its own view ray, stamps at its exact final position (flash, short vibration, radial ripple, metal sparks) and then stays still. Impacts: K 2.95, A 3.80, R 4.62, E 5.42, E 6.18, M 7.04 |
+| 7.6 – 8.7 | hold | the complete word holds while a reflection travels across it |
+| 8.55 – 12.4 | 03 expansion | particles lift off the letter rims, crimson from K‑A‑R and cyan from E‑E‑M, and spread across the whole frame on two trailing spiral arms. Curl-noise flow, depth parallax, depth of field and glowing motion trails |
+| 10.2 – 19.4 | vortex | a coordinated swirl around the figure; free particles are pushed off the forming silhouette |
+| 12.35 – 19.55 | 04 assembly | particles fly in and land on their exact targets in this order: silhouette, cap, face and sunglasses, beard and facial detail, raised hand and fingers, suit and shirt, surrounding particle atmosphere |
+| 19.55 – 22.55 | final | stabilise, refine the portrait, restore the metallic reflections of the word with a sweep, remove excess motion |
+| 22.55 – 30 | hold | the final frame (the reference composition) with a few floating particles |
+
+All beats are in `js/config.js` (`BEATS`). Timing is identical on every tier.
+
+## Architecture
+
+```
+index.html, css/reveal.css   stage, loader, replay button
+js/main.js                   boot, tier fallback (full → lite → canvas), clock, capture API
+js/caps.js                   capability detection → tier
+js/config.js                 composition, camera, beats, palette, tunables, tiers
+js/timeline.js               global timeline controller: GSAP timeline + pure per-letter pose,
+                             camera shake and impact pulses (seekable to any time)
+js/assets.js                 loads the reference, mattes, letter atlas and particle records
+js/gl/engine.js              WebGL renderer: scenes, render order, adaptive quality
+js/gl/letters.js             typography engine + glass/metal material (SDF atlas, tube profile,
+                             studio reflections, stamping along the view ray, motion blur)
+js/gl/particles.js           GPU particle simulation (position passes into float targets,
+                             instanced streak quads) and the lite vertex-evaluated variant
+js/gl/glsl.js                shared GLSL: noise, curl flow, closed-form particle motion
+                             (emergence, expansion, vortex, repulsion, flight, landing)
+js/gl/fx.js                  background sweep and haze, dust, impact rings, sparks
+js/gl/post.js                HDR bloom chain, ripple distortion, chromatic aberration,
+                             tone curve, grain; the final-frame restore
+js/gl/sdf.js                 person distance field (exact EDT) for repulsion
+js/canvas/engine2d.js        Canvas2D fallback renderer (same timeline, 23k particles)
+tools/                       asset builder, static server, frame capture / MP4 export, QA
+source/                      the reference frame, stored losslessly (input of the asset builder)
+```
+
+### Image sampling and target mapping
+
+`tools/build_assets.py` turns the reference into the runtime assets:
+
+* the six letterforms are traced as polygons (`tools/letterforms.py`) on the reference's exact
+  glyph positions, and stored as a 16-bit signed-distance atlas (`letters-sdf.png`, high byte
+  in R, low byte in G);
+* the person matte is split into the seven assembly stages (silhouette band, cap, face and
+  glasses, beard and facial detail, hand, suit and shirt, surrounding particles);
+* every stage is sampled into particle targets (position, colour from the reference, rank within
+  the stage, and the letter rim point the particle is born from). There are three density tiers:
+  160,812 / 58,359 / 22,952 particles.
+
+At runtime each particle's motion is a closed-form function of time, so the sequence is fully
+seekable and deterministic: a frame at `t` is the same whether it is played, scrubbed or captured.
+
+### Rendering tiers
+
+| tier | needs | particles | technique |
+|---|---|---|---|
+| full | WebGL2 + float render targets | 160,812 | GPU position passes (current + previous frame) into float targets, instanced velocity streaks, HDR bloom |
+| lite | WebGL1 or WebGL2 | 58,359 | the same motion evaluated per vertex, point sprites, LDR |
+| canvas | Canvas2D only | 22,952 | software renderer with the same timeline and assembly order |
+
+The engine starts at the best tier the device supports and falls back automatically if a tier
+fails to start. Phones default to the lite tier. On slow frames the full tier lowers its own cost
+step by step (glow particles, bloom levels, pixel ratio).
+
+## Capture, video and QA
+
+See [`tools/README.md`](tools/README.md). In short:
+
+```sh
+node tools/capture.cjs --tier full --fps 30 --from 0 --to 30 --width 1920 --height 1080 \
+     --out out/frames --mp4 out/kareem-reveal.mp4
+node tools/qa.cjs --tier full
+```
+
+To rebuild the assets from the lossless reference (the result is byte-identical to `assets/`):
+
+```sh
+python3 tools/build_assets.py --reference source/reference-lossless.webp --person tools/person_alpha.png
+```

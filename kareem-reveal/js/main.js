@@ -1,0 +1,290 @@
+/*
+ * KAREEM — cinematic nano-particle reveal
+ * Boot sequence, tier selection, playback clock, UI and the deterministic
+ * capture API used by the QA harness and the video exporter.
+ *
+ * URL parameters
+ *   ?tier=full|lite|canvas  force a rendering tier
+ *   ?t=12.5                 start paused at a time (seconds)
+ *   ?capture                deterministic mode: no RAF loop, frames rendered on demand
+ *   ?w=1920&h=1080          fixed backing-store size (capture)
+ *   ?debug                  HUD with time / phase / fps / tier
+ *   ?loop                   restart automatically at the end
+ *
+ * Capture API (window.__kareem)
+ *   ready          Promise<void>  resolves once assets are loaded and frame 0 is drawn
+ *   duration       number         sequence length (s)
+ *   tier           string         active tier
+ *   renderAt(t)    Promise<void>  render the frame at time t (deterministic)
+ *   play() / pause() / seek(t)
+ *   errors         string[]       runtime errors captured on the page
+ */
+import { DURATION, TIERS } from './config.js';
+import { createTimeline } from './timeline.js';
+import { loadAssets } from './assets.js';
+import { detectCapabilities } from './caps.js';
+
+const params = new URLSearchParams(location.search);
+const CAPTURE = params.has('capture');
+const DEBUG = params.has('debug');
+const LOOP = params.has('loop');
+const START_T = params.has('t') ? Math.max(0, Math.min(DURATION, parseFloat(params.get('t')) || 0)) : null;
+
+const errors = [];
+const onError = (msg) => {
+  errors.push(String(msg));
+  if (DEBUG) console.error(msg);
+};
+window.addEventListener('error', (e) => onError(e.message || e.error));
+window.addEventListener('unhandledrejection', (e) => onError((e.reason && e.reason.message) || e.reason));
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+let canvas = $('scene');
+const loader = $('loader');
+const loaderBar = $('loaderBar');
+const replayBtn = $('replay');
+const hud = $('hud');
+
+let resolveReady;
+let rejectReady;
+const ready = new Promise((res, rej) => {
+  resolveReady = res;
+  rejectReady = rej;
+});
+
+const api = {
+  ready,
+  duration: DURATION,
+  tier: null,
+  errors,
+  caps: null,
+  renderAt: async () => {},
+  play: () => {},
+  pause: () => {},
+  seek: () => {},
+  get time() { return clock.t; },
+};
+window.__kareem = api;
+
+const clock = { t: 0, playing: false, last: 0, ended: false };
+
+/* ------------------------------------------------------------------ layout */
+function layout(engine) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const aspect = 16 / 9;
+  let w = vw;
+  let h = vw / aspect;
+  if (h > vh) {
+    h = vh;
+    w = vh * aspect;
+  }
+  if (CAPTURE && params.has('w') && params.has('h')) {
+    w = parseInt(params.get('w'), 10);
+    h = parseInt(params.get('h'), 10);
+  }
+  canvas.style.width = `${Math.round(w)}px`;
+  canvas.style.height = `${Math.round(h)}px`;
+  const tierInfo = TIERS[api.tier] || TIERS.lite;
+  const dpr = CAPTURE ? 1 : Math.min(window.devicePixelRatio || 1, tierInfo.maxDpr);
+  engine && engine.resize(Math.round(w), Math.round(h), dpr);
+}
+
+/* ------------------------------------------------------------------ engines */
+// a canvas keeps the first context type it was asked for, so a tier that failed
+// after creating a WebGL context would block the next one: swap in a clean element
+function freshCanvas() {
+  const next = canvas.cloneNode(false);
+  canvas.replaceWith(next);
+  canvas = next;
+}
+
+async function createEngine(tier, assets) {
+  if (tier === 'canvas') {
+    const { createCanvasEngine } = await import('./canvas/engine2d.js');
+    return createCanvasEngine(canvas, assets, { capture: CAPTURE });
+  }
+  const { createGLEngine } = await import('./gl/engine.js');
+  return createGLEngine(canvas, assets, tier, { capture: CAPTURE, debug: DEBUG });
+}
+
+function setLoader(f) {
+  if (loaderBar) loaderBar.style.transform = `scaleX(${Math.max(0.02, f)})`;
+}
+
+function hideLoader() {
+  if (!loader) return;
+  if (CAPTURE) {
+    loader.remove();
+    return;
+  }
+  loader.classList.add('is-done');
+  setTimeout(() => loader.remove(), 900);
+}
+
+/* ------------------------------------------------------------------ boot */
+async function boot() {
+  const caps = detectCapabilities(params.get('tier'));
+  api.caps = caps;
+  let tier = caps.tier;
+  if (!window.gsap) throw new Error('GSAP failed to load');
+  const tl = createTimeline(window.gsap);
+
+  let assets;
+  let engine;
+  // try the preferred tier, then fall back (full -> lite -> canvas)
+  const order = tier === 'full' ? ['full', 'lite', 'canvas'] : tier === 'lite' ? ['lite', 'canvas'] : ['canvas'];
+  let lastErr;
+  for (const candidate of order) {
+    if (lastErr) freshCanvas();
+    try {
+      const ptier = TIERS[candidate].particles;
+      if (!assets || assets.particleTier !== ptier) {
+        assets = await loadAssets(ptier, setLoader);
+        assets.particleTier = ptier;
+      }
+      api.tier = candidate;
+      engine = await createEngine(candidate, assets);
+      tier = candidate;
+      break;
+    } catch (e) {
+      lastErr = e;
+      onError(`tier ${candidate} failed: ${e && e.message}`);
+      engine = null;
+    }
+  }
+  if (!engine) throw lastErr || new Error('no renderer available');
+  document.documentElement.dataset.tier = tier;
+
+  layout(engine);
+  window.addEventListener('resize', () => layout(engine));
+
+  const renderFrame = (t, dt) => {
+    const state = tl.seek(t);
+    engine.render(state, t, dt);
+    if (hud) updateHud(state, t);
+  };
+
+  /* capture API */
+  api.renderAt = async (t) => {
+    clock.t = Math.max(0, Math.min(DURATION, t));
+    renderFrame(clock.t, 1 / 30);
+    if (engine.finish) await engine.finish();
+  };
+  api.seek = (t) => {
+    clock.t = Math.max(0, Math.min(DURATION, t));
+    clock.ended = clock.t >= DURATION;
+    renderFrame(clock.t, 0);
+  };
+  api.play = () => {
+    if (clock.ended) clock.t = 0;
+    clock.ended = false;
+    clock.playing = true;
+    clock.last = performance.now();
+    replayBtn && replayBtn.classList.remove('is-visible');
+  };
+  api.pause = () => {
+    clock.playing = false;
+  };
+
+  // first frame
+  const t0 = START_T != null ? START_T : caps.reducedMotion && !CAPTURE ? DURATION : 0;
+  clock.t = t0;
+  renderFrame(t0, 0);
+  if (engine.finish) await engine.finish();
+  hideLoader();
+  resolveReady();
+
+  if (CAPTURE) return;
+
+  if (caps.reducedMotion && START_T == null) {
+    // respect reduced motion: show the final composition, offer playback
+    clock.ended = true;
+    replayBtn && replayBtn.classList.add('is-visible');
+  } else if (START_T == null) {
+    api.play();
+  }
+
+  /* playback loop */
+  let fpsAcc = 0;
+  let fpsN = 0;
+  let fps = 0;
+  const loop = (now) => {
+    requestAnimationFrame(loop);
+    let dt = 0;
+    if (clock.playing) {
+      dt = Math.min(0.1, Math.max(0, (now - clock.last) / 1000));
+      clock.last = now;
+      clock.t += dt;
+      if (clock.t >= DURATION) {
+        if (LOOP) clock.t = 0;
+        else {
+          clock.t = DURATION;
+          clock.playing = false;
+          clock.ended = true;
+          replayBtn && replayBtn.classList.add('is-visible');
+        }
+      }
+      fpsAcc += dt;
+      fpsN++;
+      if (fpsAcc > 0.5) {
+        fps = fpsN / fpsAcc;
+        fpsAcc = 0;
+        fpsN = 0;
+        engine.adapt && engine.adapt(fps);
+      }
+    }
+    if (clock.playing || clock.dirty || clock.ended) {
+      renderFrame(clock.t, dt);
+      clock.dirty = false;
+    }
+    api.fps = fps;
+  };
+  requestAnimationFrame(loop);
+
+  /* controls */
+  replayBtn && replayBtn.addEventListener('click', () => {
+    clock.t = 0;
+    clock.ended = false;
+    api.play();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (clock.playing) api.pause();
+      else api.play();
+    } else if (e.key === 'r' || e.key === 'R') {
+      clock.t = 0;
+      clock.ended = false;
+      api.play();
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      const d = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 0.1 : 1);
+      clock.t = Math.max(0, Math.min(DURATION, clock.t + d));
+      clock.ended = clock.t >= DURATION;
+      clock.dirty = true;
+    } else if (e.key === 'd' || e.key === 'D') {
+      hud && hud.classList.toggle('is-visible');
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    clock.last = performance.now();
+  });
+}
+
+function updateHud(state, t) {
+  if (!hud.classList.contains('is-visible')) return;
+  hud.textContent = `${t.toFixed(2)}s  ${state.phase}  tier:${api.tier}  ${api.fps ? api.fps.toFixed(0) + 'fps' : ''}`;
+}
+
+if (DEBUG && hud) hud.classList.add('is-visible');
+
+boot().catch((e) => {
+  onError(e && e.stack ? e.stack : e);
+  rejectReady(e);
+  if (loader) {
+    loader.classList.add('is-error');
+    const msg = loader.querySelector('.loader__label');
+    if (msg) msg.textContent = 'This device could not start the sequence.';
+  }
+});
