@@ -1,16 +1,17 @@
-# Syed Abdul Kareem — Portfolio
+# Syed Abdul Kareem — AI Builder Portfolio
 
-Static portfolio site (no build step). Serve the folder with any web server (the 3D robot is an ES module, which browsers will not load from a double-clicked `file://` page; the site then shows a still image of the robot instead):
+- **Live Canonical Portfolio:** [syedabdulkareemportfolio.syedabdulkareempersonal.workers.dev](https://syedabdulkareemportfolio.syedabdulkareempersonal.workers.dev/)
+- **Services:** [AI App Development](https://syedabdulkareemportfolio.syedabdulkareempersonal.workers.dev/services/ai-app-development/) · [AI Websites & Landing Pages](https://syedabdulkareemportfolio.syedabdulkareempersonal.workers.dev/services/ai-website-development/) · [AI Video Production](https://syedabdulkareemportfolio.syedabdulkareempersonal.workers.dev/services/ai-video-production/) · [AI Marketing & Brand Content](https://syedabdulkareemportfolio.syedabdulkareempersonal.workers.dev/services/ai-marketing-content/)
+- **LinkedIn:** [linkedin.com/in/syedabdulkareemofficial](https://www.linkedin.com/in/syedabdulkareemofficial/)
+
+Static portfolio archive (no build step). Serve the folder with any web server:
 
 ```
 python3 -m http.server 8000
 ```
 
-- `index.html` — all content
+- `index.html` — static content (canonical pointing to the primary Cloudflare Workers deployment)
 - `css/styles.css` — styling, dark/light themes
-- `js/main.js` — page behaviour, project cards and case studies (edit the `PROJECTS` list to add live URLs)
-- `js/robot.js` — the interactive 3D hero robot (three.js, vendored in `js/vendor/`)
+- `js/main.js` — page behaviour, project cards and case studies
+- `js/robot.js` — interactive 3D hero robot (Three.js, vendored in `js/vendor/`)
 - `assets/` — images and self-hosted fonts
-
-To self-host the reel instead of the YouTube embed, add `assets/video/reel.mp4` and set
-`data-video="assets/video/reel.mp4"` on `#reelPlayer` in `index.html`.
