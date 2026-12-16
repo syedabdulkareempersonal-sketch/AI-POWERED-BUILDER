@@ -78,7 +78,8 @@ uniform sampler2D tLetters;
 uniform vec2 uRes;
 uniform float uAspect;
 uniform float uBloom;
-uniform float uCA;
+uniform float uCA;         // constant lens fringe
+uniform float uCAPulse;    // impact pulse, kept off the glass letters
 uniform float uGrain;
 uniform float uVignette;
 uniform float uTime;
@@ -120,12 +121,30 @@ void main() {
       off += (d / dist) * x * exp(-x * x) * 0.0045 * exp(-r.z / 0.3) * r.w;
     }
     off.x /= uAspect;
+    // the ripple and the impact fringe act only on the space around the glass: both fade
+    // out well before any letter edge (dilated mask, wider than the largest offset), so a
+    // stamped letter never warps or splits
+    float guard = 0.0;
+    if (dot(off, off) > 2.5e-9 || uCAPulse > 1e-6) {
+      vec2 o1 = vec2(0.0035, 0.0035 * uAspect);
+      guard = texture2D(tLetters, ruv).r;
+      for (int k = 0; k < 8; k++) {
+        float a = float(k) * 0.78539816;
+        vec2 dir = vec2(cos(a), sin(a));
+        guard = max(guard, texture2D(tLetters, ruv + dir * o1).r);
+        guard = max(guard, 0.55 * texture2D(tLetters, ruv + dir * o1 * 2.0).r);
+        guard = max(guard, 0.2 * texture2D(tLetters, ruv + dir * o1 * 3.0).r);
+      }
+      guard = smoothstep(0.0, 1.0, guard);
+      off *= 1.0 - guard;
+    }
     vec2 suv = uv + off;
     vec2 cd = suv - 0.5;
+    float ca = uCA + uCAPulse * (1.0 - guard);
     vec3 sc;
-    sc.r = texture2D(tScene, suv - cd * uCA).r;
+    sc.r = texture2D(tScene, suv - cd * ca).r;
     sc.g = texture2D(tScene, suv).g;
-    sc.b = texture2D(tScene, suv + cd * uCA).b;
+    sc.b = texture2D(tScene, suv + cd * ca).b;
     vec3 bl = texture2D(tBloom, suv).rgb;
     col = linearToSrgb(shoulder(sc + bl * uBloom));
     float vr = length((uv - 0.5) * vec2(uAspect, 1.0)) / length(vec2(uAspect, 1.0) * 0.5);
@@ -213,7 +232,8 @@ export function createPost(renderer, assets, opts) {
     uRes: { value: new THREE.Vector2(1, 1) },
     uAspect: { value: COMPOSITION.aspect },
     uBloom: { value: 0.4 },
-    uCA: { value: 0.0008 },
+    uCA: { value: 0.0 },
+    uCAPulse: { value: 0 },
     uGrain: { value: 0.04 },
     uVignette: { value: 0.3 },
     uTime: { value: 0 },
@@ -277,7 +297,7 @@ export function createPost(renderer, assets, opts) {
     if (sceneOn && levels > 0) u.tBloom.value = bloom();
     const pulse = Math.min(state.pulse, 1.6);
     u.uBloom.value = (opts.hdr ? 0.24 : 0.32) + 0.2 * pulse;
-    u.uCA.value = 0.0006 + 0.0032 * Math.min(pulse, 1.2);
+    u.uCAPulse.value = 0.0032 * Math.min(pulse, 1.2);
     u.uGrain.value = state.grain;
     u.uVignette.value = state.vignette;
     u.uTime.value = t;

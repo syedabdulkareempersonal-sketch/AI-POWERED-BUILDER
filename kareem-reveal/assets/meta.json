@@ -35,7 +35,9 @@
   "width": 1856,
   "height": 526,
   "spread": 96.0,
-  "scale": 0.5
+  "scale": 0.5,
+  "heightFile": "letters-height.png",
+  "heightMax": 123.0
  },
  "letters": [
   {

@@ -164,35 +164,49 @@ Free freeMotion(vec2 S, float ang, float letter, float tEmerge, vec4 h, vec4 g, 
   vec2 n = vec2(cos(ang), sin(ang));
   float lift = 1.0 - exp(-tau / 0.45);
   vec3 P1 = vec3(S + n * (0.03 + 0.035 * h.w) * lift + vec2(0.0, 0.016 * tau), 0.015 * lift);
-  float e = smoothstep(0.12, 3.4, tau + 0.3 * h.w);
-  e = e * e * (3.0 - 2.0 * e);
-  // home: two trailing logarithmic spiral arms around the figure — crimson from
-  // K-A-R on the left, cyan from E-E-M on the right — each made of seven thin
-  // filaments close to the picture plane, plus a sparse, deep, dim halo. The vortex
-  // below only winds the trailing arms tighter, so the structure never unwinds.
-  float halo = step(0.86, g.w);
-  float rH = 0.2 + 1.5 * sqrt(g.x);
-  float fil = floor(g.y * 7.0);
-  float jit = fract(g.y * 7.0) - 0.5;
-  float off = (fil - 3.0) * 0.085 + 0.03 * sin(fil * 2.7 + letter) + jit * jit * jit * 0.26;
-  float arm = (letter < 2.5 ? 3.14159265 : 0.0) - 1.25 * log(rH / 0.3)
-            + mix(off, (g.y - 0.5) * 6.2831853, halo);
-  float zH = mix(-0.42 + 0.62 * pow(g.z, 1.5), -1.55 + 2.4 * pow(g.z, 1.75), halo);
-  vec3 H = vec3(uCenter + vec2(cos(arm) * rH * 1.22, sin(arm) * rH * 0.8), zH);
+  // expansion: off the glass fast, easing into the flow (most particles are home by ~12 s)
+  float x = clamp((tau - 0.1 + 0.3 * h.w) / 2.5, 0.0, 1.0);
+  float e = 1.0 - pow(1.0 - x * x * (3.0 - 2.0 * x), 1.7);
+  // homes: three layers of one coordinated flow
+  //   field (40%)  fills the whole frame, corners and edges included
+  //   arms  (45%)  two open spiral streams about the figure: crimson from K-A-R sweeping
+  //                the left third, cyan from E-E-M sweeping the right third, each made
+  //                of seven filaments
+  //   deep  (15%)  a dim, wide layer far behind and in front of the plane (parallax, bokeh)
+  float deep = step(0.85, g.w);
+  vec3 H;
+  if (g.w < 0.4) {
+    H = vec3(mix(-1.46, 1.46, g.x), mix(-0.83, 0.83, g.y), mix(-0.9, 0.5, pow(g.z, 1.3)));
+  } else if (g.w < 0.85) {
+    float rH = 0.15 + 1.1 * sqrt(g.x);
+    float fil = floor(g.y * 7.0);
+    float jit = fract(g.y * 7.0) - 0.5;
+    float off = (fil - 3.0) * 0.1 + 0.03 * sin(fil * 2.7 + letter) + jit * jit * jit * 0.3;
+    float arm = (letter < 2.5 ? 3.14159265 : 0.0) - 0.6 * log(rH / 0.3) + off;
+    H = vec3(uCenter + vec2(cos(arm) * rH * 1.3, sin(arm) * rH * 0.75), mix(-0.9, 0.6, pow(g.z, 1.2)));
+  } else {
+    float a = g.y * 6.2831853;
+    float rr = 0.35 + 1.5 * sqrt(g.x);
+    H = vec3(uCenter + vec2(cos(a) * rr * 1.25, sin(a) * rr * 0.8), mix(-2.0, 1.2, pow(g.z, 1.6)));
+  }
   vec3 P = mix(P1, H, e);
-  // coherent large-scale flow bends the filaments without smearing them
-  float amp = 0.085 * (0.18 + 0.82 * e);
-  vec2 c1 = curl2(vec3(P.xy * 1.1 + vec2(3.1, -1.7), t * 0.07 + 3.0));
-  vec2 c2 = curl2(vec3(P.xy * 2.6 + vec2(-7.4, 2.2), t * 0.12 + 11.0));
-  P.xy += (c1 + 0.25 * c2) * amp * 0.24;
-  P.z += amp * mix(0.35, 0.9, halo) * snoise(vec3(P.xy * 0.8 + 4.0, t * 0.09 + g.w * 5.0));
-  // differential vortex about the figure: inner orbits turn faster -> spiral arms
+  // coordinated swirl about the figure; the gentle differential keeps the streams open
   vec2 d = P.xy - uCenter;
   float r = length(d);
-  float th = vortexAngle(t) / (0.32 + r);
+  float th = vortexAngle(t) * 0.8 / (0.6 + r);
   float cs = cos(th), sn = sin(th);
   P.xy = uCenter + vec2(cs * d.x - sn * d.y, sn * d.x + cs * d.y);
-  f.fade = mix(1.0, 0.55, halo);
+  // turbulence in world space: the streams flow through slowly evolving eddies
+  float amp = 0.085 * (0.18 + 0.82 * e);
+  vec2 c1 = curl2(vec3(P.xy * 1.1 + vec2(3.1, -1.7), t * 0.3 + 3.0));
+  vec2 c2 = curl2(vec3(P.xy * 2.6 + vec2(-7.4, 2.2), t * 0.55 + 11.0));
+  P.xy += (c1 + 0.3 * c2) * amp * 0.6;
+  P.z += amp * mix(0.5, 1.0, deep) * snoise(vec3(P.xy * 0.8 + 4.0, t * 0.2 + g.w * 5.0));
+  // the flow carries density: particles brighten in its currents and dim in its voids
+  float dens = smoothstep(-0.1, 0.55, snoise(vec3(P.xy * 0.75 + vec2(1.7, -3.1), t * 0.12 + 7.0)));
+  f.fade = mix(1.0, 0.5, deep) * mix(g.w < 0.4 ? 0.03 : 0.25, 1.0, dens * e + (1.0 - e));
+  // faint while still on the glass: the word dissolves into light rather than glitter
+  f.fade *= mix(0.3, 1.0, smoothstep(0.02, 0.3, e));
   f.e = e;
 #ifdef USE_PERSON_SDF
   {
@@ -204,10 +218,10 @@ Free freeMotion(vec2 S, float ang, float letter, float tEmerge, vec4 h, vec4 g, 
                        personSD(P.xy + vec2(0.0, ex)) - personSD(P.xy - vec2(0.0, ex)));
       vec2 gdir = grad / max(length(grad), 1e-5);
       // push only inside a band around the silhouette (continuous everywhere)
-      float band = smoothstep(0.07, 0.0, sd) * smoothstep(-0.07, -0.015, sd);
-      P.xy += gdir * band * rep * 0.035;
-      // particles deep inside the figure fade instead of being pushed
-      f.fade *= 1.0 - 0.8 * rep * smoothstep(0.01, -0.05, sd);
+      float band = smoothstep(0.12, 0.0, sd) * smoothstep(-0.07, -0.015, sd);
+      P.xy += gdir * band * rep * 0.07;
+      // particles inside the figure fade instead of being pushed
+      f.fade *= 1.0 - rep * smoothstep(0.01, -0.05, sd);
     }
   }
 #endif
@@ -259,8 +273,8 @@ Motion particleMotion(vec2 T, vec2 S, vec4 info, vec4 h, vec4 g, float t) {
 
   float u = clamp((t - tStart) / flight, 0.0, 1.0);
   m.u = u;
-  // half of the swarm drifts dark once expanded and lights up again on its way in
-  float darkSel = step(0.3, fract(g.w * 13.7 + h.z * 3.1));
+  // part of the swarm drifts dark once expanded and lights up again on its way in
+  float darkSel = step(0.35, fract(g.w * 13.7 + h.z * 3.1));
   if (t < tStart) {
     Free f = freeMotion(S, ang, letter, tEmerge, h, g, t);
     m.pos = f.p;
@@ -276,10 +290,10 @@ Motion particleMotion(vec2 T, vec2 S, vec4 info, vec4 h, vec4 g, float t) {
   float r1 = length(a1);
   float an0 = atan(a0.y, a0.x);
   float an1 = atan(a1.y, a1.x);
-  // angle still to travel, counter-clockwise (the direction of the vortex); only the
-  // last ~70 degrees of a full turn are taken the short way round
+  // angle still to travel, counter-clockwise (the direction of the vortex) up to ~210
+  // degrees; beyond that the particle takes the short way round
   float da = mod(an1 - an0, 6.2831853);
-  da = da > 5.0 ? da - 6.2831853 : da;
+  da = da > 3.64 ? da - 6.2831853 : da;
   float uA = clamp(u / 0.84, 0.0, 1.0);
   float w = mix(uA * uA * (3.0 - 2.0 * uA), uA, 0.3);   // arrives with momentum
   float wa = 1.0 - pow(1.0 - w, 1.35);                   // angle converges a little earlier

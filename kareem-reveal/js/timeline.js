@@ -9,7 +9,7 @@
  * times (letter flight, impact vibration, camera shake) is closed-form and
  * exposed as pure functions.
  */
-import { BEATS, DURATION, TUNING } from './config.js';
+import { BEATS, CAMERA, DURATION, TUNING } from './config.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -85,8 +85,12 @@ export function letterPose(i, t, out = {}) {
   out.glint = a < ap * -1 + 0.08 ? Math.sin(Math.PI * clamp01((a - g0) / (BEATS.glintLead - ap + 0.08))) : 0;
   if (a < 0) {
     const u = clamp01((a + ap) / ap);           // 0 -> 1 across the flight
-    out.z = -depth * (1 - Math.pow(u, 2.35));   // accelerating approach
-    out.alpha = smooth(0.0, 0.5, u) * 0.92 + 0.08 * smooth(0.6, 1.0, u);
+    // accelerating approach: the screen scale grows at a steadily rising logarithmic
+    // rate, so the letter is seen travelling in rather than popping to size at the end
+    const D = CAMERA.distance;
+    const s = Math.pow(D / (D + depth), 1 - Math.pow(u, 1.4));
+    out.z = D * (1 - 1 / s);
+    out.alpha = Math.max(smooth(0.0, 0.5, u) * 0.92 + 0.08 * smooth(0.6, 1.0, u), 0.07 * out.glint);
     const r = 1 - (1 - (1 - u) * (1 - u));       // ease-out alignment of the rotation
     const rr = (1 - u) * (1 - u) * (0.6 + 0.4 * (1 - u));
     out.ry = side * 0.32 * rr;
@@ -94,8 +98,9 @@ export function letterPose(i, t, out = {}) {
     out.ox = side * 0.05 * r * (1 - u);
     out.oy = lift * 0.035 * r * (1 - u);
     out.landed = false;
-    // during the glint (before the flight starts) the body is invisible
-    if (a < -ap) out.alpha = 0;
+    // during the glint (before the flight starts) only a ghost of the dark body shows,
+    // so the reflection belongs to an object far away in the dark
+    if (a < -ap) out.alpha = 0.07 * out.glint;
     return out;
   }
   // after impact: overshoot toward the camera, spring back, settle
@@ -103,9 +108,9 @@ export function letterPose(i, t, out = {}) {
   out.z = 0.05 * k * Math.exp(-a / 0.075) * Math.sin((a * 2 * Math.PI) / 0.21);
   out.alpha = 1;
   out.flash = Math.exp(-a / 0.16);
-  const vib = 0.0024 * k * Math.exp(-a / 0.07);
-  out.vx = vib * noise1(a * 62 + i * 17.3);
-  out.vy = vib * noise1(a * 57 + i * 9.1 + 40);
+  const vib = 0.005 * k * Math.exp(-a / 0.055);
+  out.vx = vib * noise1(a * 110 + i * 17.3);
+  out.vy = vib * noise1(a * 104 + i * 9.1 + 40);
   out.landed = true;
   return out;
 }
@@ -127,6 +132,15 @@ export function cameraShake(t, out = {}) {
   out.y = y;
   out.roll = roll;
   return out;
+}
+
+// glow of the landed silhouette outline: full while it is the only part of the figure that
+// has formed, gone once the face, hand and suit have filled it in
+export function silhouetteGlow(t) {
+  const a = BEATS.stages[2][0] + 0.75;
+  const b = BEATS.stages[5][0] + 1.6;
+  const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return 1 - x * x * (3 - 2 * x);
 }
 
 /**
@@ -195,8 +209,8 @@ export function createTimeline(gsap) {
 
   const I = BEATS.impacts;
   track('camPush', [[0, 0.35], [2.75, 0, 'power2.inOut']]);
-  track('dust', [[BEATS.dustIn[0], 0], [BEATS.dustIn[1], 0.9, 'power2.inOut'], [7.6, 0.72, 'sine.inOut'],
-    [10.5, 0.38, 'power1.inOut'], [19.4, 0.28], [21.0, 0.0, 'power1.inOut']]);
+  track('dust', [[BEATS.dustIn[0], 0], [BEATS.dustIn[1], 0.4, 'power2.inOut'], [7.6, 0.36, 'sine.inOut'],
+    [10.5, 0.3, 'power1.inOut'], [19.4, 0.24], [21.0, 0.0, 'power1.inOut']]);
   track('sweep', [[BEATS.sweep[0], -0.18], [BEATS.sweep[1], 1.18, 'power1.inOut']]);
   track('sweepAmt', [[BEATS.sweep[0], 0], [BEATS.sweep[0] + 0.35, 1, 'power2.out'],
     [BEATS.sweep[1] - 0.35, 1], [BEATS.sweep[1], 0, 'power2.in']]);

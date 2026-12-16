@@ -31,7 +31,7 @@
  * Optional: opts.profile = true records per-section times (ms) in engine.stats.sections.
  */
 import { COMPOSITION, CAMERA, BEATS, PALETTE, TUNING, refToWorld } from '../config.js';
-import { letterPose, createTimeline } from '../timeline.js';
+import { letterPose, createTimeline, silhouetteGlow } from '../timeline.js';
 
 const REF_W = COMPOSITION.width;
 const REF_H = COMPOSITION.height;
@@ -401,6 +401,8 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   let tEmMin = Infinity;
   let tLandMin = Infinity;
   let tLandMax = 0;
+  const silList = [];                    // particles of the silhouette outline
+  const silColList = [];                 // and their rim-light glow colour
   {
     const [e0, e1] = BEATS.emerge;
     const [f0, f1] = BEATS.flight;
@@ -460,6 +462,17 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       pCol[j * 3 + 1] = g / 255;
       pCol[j * 3 + 2] = b / 255;
       pPack[j] = (r | (g << 8) | (b << 16)) >>> 0;
+      if (stage === 0) {
+        // the outline glows with the reference's rim lights: crimson from the left, cyan from the right
+        const side = smoothstep(-0.3, 0.3, pTx[j] - 0.025);
+        const sc = [mix(1.0, 0.22, side) * 1.5 + 0.5, mix(0.1, 0.82, side) * 1.5 + 0.55, mix(0.18, 1.0, side) * 1.5 + 0.6];
+        silList.push(j);
+        silColList.push(sc[0], sc[1], sc[2]);
+        // particles bound for the outline already carry its glow in flight
+        pCol[j * 3] += 0.5 * sc[0];
+        pCol[j * 3 + 1] += 0.5 * sc[1];
+        pCol[j * 3 + 2] += 0.5 * sc[2];
+      }
       const warm = letter < 2.5;
       const u = rnd(1, j, 8);
       const ec = u < 0.5 ? energy[warm ? 0 : 1] : u < 0.6 ? energy[warm ? 1 : 0] : u < 0.84 ? energy[2] : energy[3];
@@ -1685,6 +1698,32 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     }
   }
 
+  /* ---- point layer: the landed silhouette outline glows until the figure has filled in */
+  const silIdx = Int32Array.from(silList);
+  const silRGB = Float32Array.from(silColList);
+  const silPt = [0, 0];
+  function splatSilhouette(d, t) {
+    const g = silhouetteGlow(t);
+    if (g < 0.002 || t < tLandMin) return;
+    const res = W / 1280;
+    const rad = 3.2 * res;
+    // energy per particle scales with the area of the line so it looks the same at every size
+    const gain = 255 * 6 * g * res * res;
+    for (let k = 0; k < silIdx.length; k++) {
+      const j = silIdx[k];
+      const age = t - pTl[j];
+      if (age < 0) continue;
+      project(pTx[j], pTy[j], 0, silPt);
+      const X = silPt[0];
+      const Y = silPt[1];
+      if (X < -8 || Y < -8 || X > W + 8 || Y > H + 8) continue;
+      const q = gain * (age < LAND_FADE ? smoothstep(0, LAND_FADE, age) : 1);
+      const k3 = k * 3;
+      if (rad > 1.4) splatDisc(d, W, H, X, Y, rad, silRGB[k3] * q, silRGB[k3 + 1] * q, silRGB[k3 + 2] * q);
+      else splatBox(d, W, H, X, Y, Math.max(1.05, 2 * rad), silRGB[k3] * q, silRGB[k3 + 1] * q, silRGB[k3 + 2] * q);
+    }
+  }
+
   function pointPass(state, t, final) {
     pts32.fill(0xff000000); // opaque black: adds nothing where no point lands
     const d = ptsImg.data;
@@ -1697,6 +1736,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       splatSparks(d, t);
       lap('pp.sparks');
       splatParticles(d, state, t);
+      splatSilhouette(d, t);
       lap('pp.particles');
     }
     ptsCtx.putImageData(ptsImg, 0, 0);

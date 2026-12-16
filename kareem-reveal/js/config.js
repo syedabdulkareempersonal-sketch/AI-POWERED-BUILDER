@@ -39,7 +39,7 @@ export const BEATS = Object.freeze({
   // Phase 02 — letter stamping: impact time of K, A, R, E, E, M
   impacts: [2.95, 3.8, 4.62, 5.42, 6.18, 7.04],
   glintLead: 0.62,              // a metallic glint appears this long before impact
-  approach: 0.36,               // flight time from depth to the picture plane
+  approach: 0.44,               // flight time from depth to the picture plane
   approachDepth: 6.5,           // start depth behind the plane (world units)
   settle: 0.6,                  // overshoot + vibration settle time after impact
 
@@ -119,19 +119,21 @@ export const TUNING = Object.freeze({
   // particles
   particleTierStep: { hi: 3, lo: 5, cv: 8 },    // reference-pixel sampling step per tier
   flightGlow: 1.35,          // brightness boost while airborne
-  trailShutter: 1.0 / 45,    // motion-blur shutter for particle streaks (s)
+  trailShutter: 1.0 / 100,   // motion-blur shutter for particle streaks (s)
   dofStrength: 7.0,          // circle of confusion per world unit of depth
   maxBokehPx: 26,
   // letters
   bevel: 30,                 // bevel width in reference px
-  letterMotionSamples: 7,    // sub-frame samples while a letter is in flight
+  letterMotionSamples: 32,   // most sub-frame samples while a letter is in flight (adaptive)
   letterShutter: 1.0 / 42,
   // impacts
-  shakeAmp: 0.0022,
+  // the camera stays locked: a stamped letter must remain perfectly still, so the impact
+  // vibration lives on the letter being stamped (letterPose), never on the frame
+  shakeAmp: 0,
   ripples: true,
   sparksPerImpact: 420,
   // dust
-  dustCount: 2600,
+  dustCount: 1200,
   finalDustCount: 900,
 });
 

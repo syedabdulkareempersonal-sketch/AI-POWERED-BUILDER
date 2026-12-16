@@ -69,16 +69,23 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
   const camera = new THREE.PerspectiveCamera(CAMERA.fov, COMPOSITION.aspect, CAMERA.near, CAMERA.far);
   camera.position.set(0, 0, CAMERA.distance);
 
-  const background = createBackground(assets.meta);
+  // the letters mask: particles pass behind the glass, ring light stays out of it
+  const lettersTex = new THREE.Texture(assets.lettersMask);
+  lettersTex.flipY = false;
+  lettersTex.minFilter = THREE.LinearFilter;
+  lettersTex.magFilter = THREE.LinearFilter;
+  lettersTex.generateMipmaps = false;
+  lettersTex.needsUpdate = true;
+  const background = createBackground(assets.meta, lettersTex);
   const bgScene = new THREE.Scene();
   bgScene.add(background.mesh);
   const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   const scene = new THREE.Scene();
   const dust = createDust(TUNING.dustCount, false, null);
-  const letters = createLetters(assets.meta, assets.atlas);
+  const letters = createLetters(assets.meta, assets.atlas, assets.heightAtlas);
   const sparks = createSparks(assets.meta);
-  const particles = createParticles(renderer, assets, tier, sdf);
+  const particles = createParticles(renderer, assets, tier, sdf, lettersTex);
   scene.add(dust.object, letters.group, sparks.object, particles.object);
 
   const post = createPost(renderer, assets, { hdr, bloomLevels: tierInfo.bloomLevels });
@@ -119,7 +126,7 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
 
     background.update(state, t);
     dust.update(state, t, view);
-    letters.update(state, t);
+    letters.update(state, t, view);
     sparks.update(state, t, view);
     particles.update(state, t, view);
     finalDust.update(state, t, view);
@@ -167,6 +174,7 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
     particles.dispose();
     post.dispose();
     sdfTex.dispose();
+    lettersTex.dispose();
     renderer.dispose();
   }
 

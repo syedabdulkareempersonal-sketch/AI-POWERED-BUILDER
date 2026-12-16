@@ -109,7 +109,7 @@ export async function loadAssets(particleTier, onProgress = () => {}) {
   // progress: images count as fixed weights, the particle file by bytes
   const weights = { images: 0.45, particles: 0.55 };
   let imagesDone = 0;
-  const imageCount = 4;
+  const imageCount = 5;
   let particleFrac = 0;
   const report = () => onProgress(Math.min(1, (imagesDone / imageCount) * weights.images + particleFrac * weights.particles));
   const imgDone = () => {
@@ -117,9 +117,10 @@ export async function loadAssets(particleTier, onProgress = () => {}) {
     report();
   };
 
-  const [reference, atlas, personMask, lettersMask, pbuf] = await Promise.all([
+  const [reference, atlas, heightAtlas, personMask, lettersMask, pbuf] = await Promise.all([
     loadImage(useWebp ? meta.reference.file : meta.reference.fallback, imgDone),
     loadImage(meta.atlas.file, imgDone),
+    loadImage(meta.atlas.heightFile, imgDone),
     loadImage(meta.personMask.file, imgDone),
     loadImage(meta.lettersMask.file, imgDone),
     fetchBuffer(pinfo.file, (got, total) => {
@@ -131,5 +132,5 @@ export async function loadAssets(particleTier, onProgress = () => {}) {
   report();
   const particles = decodeParticles(pbuf, meta.positionScale || 8);
   particles.step = pinfo.step;
-  return { meta, reference, atlas, personMask, lettersMask, particles };
+  return { meta, reference, atlas, heightAtlas, personMask, lettersMask, particles };
 }

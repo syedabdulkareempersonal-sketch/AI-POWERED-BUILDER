@@ -10,6 +10,7 @@ Outputs (written to --out, default ../assets)
   reference.webp      final frame, shown exactly at the end of the sequence
   person-mask.png     downsampled person matte used by the final refinement pass
   letters-sdf.png     signed-distance atlas of the six traced letterforms (16-bit: R high, G low)
+  letters-height.png  inflation height of the same letterforms, same layout (16-bit: R high, G low)
   particles-hi.bin    particle targets, sampling step 3 px   (GPU tiers)
   particles-lo.bin    particle targets, sampling step 5 px   (lite tier)
   particles-cv.bin    particle targets, sampling step 8 px   (canvas tier)
@@ -79,6 +80,36 @@ def signed_distance(mask_ss, ss):
     return d
 
 
+def inflation_height(mask):
+    """height of the glass 'pillow' over a glyph mask (reference px).
+
+    Solves the Poisson problem  laplacian(h) = -1 inside, h = 0 on the outline, and returns
+    H = sqrt(2 h). Across a long stroke of width w, h = x (w - x) / 2, so H is exactly a
+    circular tube of radius w / 2; unlike the distance field it stays smooth through
+    corners, stroke ends and junctions (no mitred creases along the medial axis).
+    """
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as spla
+    m = mask.copy()
+    m[0, :] = m[-1, :] = False
+    m[:, 0] = m[:, -1] = False
+    n = int(m.sum())
+    idx = -np.ones(m.shape, np.int64)
+    idx[m] = np.arange(n)
+    ys, xs = np.nonzero(m)
+    rows, cols, vals = [np.arange(n)], [np.arange(n)], [np.full(n, 4.0)]
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        yy, xx = ys + dy, xs + dx
+        ok = m[yy, xx]
+        rows.append(np.arange(n)[ok])
+        cols.append(idx[yy[ok], xx[ok]])
+        vals.append(np.full(int(ok.sum()), -1.0))
+    A = sp.csc_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
+    h = np.zeros(m.shape, np.float64)
+    h[m] = spla.spsolve(A, np.ones(n))
+    return np.sqrt(2.0 * np.maximum(h, 0.0))
+
+
 def build_letters(W, H, out_dir, dbg):
     letters = []
     full_mask = np.zeros((H, W), bool)
@@ -103,7 +134,10 @@ def build_letters(W, H, out_dir, dbg):
         tw, th = int(round((bx1 - bx0) * SDF_SCALE)), int(round((by1 - by0) * SDF_SCALE))
         d_small = cv2.resize(d.astype(np.float32), (tw, th), interpolation=cv2.INTER_AREA)
         enc = np.clip(0.5 - d_small / (2 * SDF_SPREAD), 0, 1)
-        cells.append(dict(idx=idx, ch=ch, enc=enc, box=[int(bx0), int(by0), int(bx1), int(by1)],
+        # inflation height, solved at reference resolution, then resampled the same way
+        m_ref = cv2.resize(crop.astype(np.uint8) * 255, (bx1 - bx0, by1 - by0), interpolation=cv2.INTER_AREA) > 127
+        hgt = cv2.resize(inflation_height(m_ref).astype(np.float32), (tw, th), interpolation=cv2.INTER_AREA)
+        cells.append(dict(idx=idx, ch=ch, enc=enc, hgt=hgt, box=[int(bx0), int(by0), int(bx1), int(by1)],
                           ink=[int(x0), int(y0), int(x1), int(y1)],
                           area=int(m.sum())))
         log(f'letter {idx} {ch}: ink {x0},{y0}-{x1},{y1}  cell {tw}x{th}')
@@ -118,10 +152,12 @@ def build_letters(W, H, out_dir, dbg):
         raise SystemExit('atlas too wide')
     aw = int(math.ceil(aw / 4) * 4)
     atlas = np.zeros((ah, aw), np.float32)  # encoded 0 = far outside
+    hatlas = np.zeros((ah, aw), np.float32)
     x = gap
     for c in cells:
         h, w = c['enc'].shape
         atlas[gap:gap + h, x:x + w] = c['enc']
+        hatlas[gap:gap + h, x:x + w] = c['hgt']
         c['atlas_px'] = [x, gap, x + w, gap + h]
         x += w + gap
     # 16-bit precision in two 8-bit channels (R high byte, G low byte): bilinear
@@ -132,7 +168,14 @@ def build_letters(W, H, out_dir, dbg):
     rgb[..., 0] = (enc16 >> 8).astype(np.uint8)
     rgb[..., 1] = (enc16 & 255).astype(np.uint8)
     Image.fromarray(rgb, 'RGB').save(os.path.join(out_dir, 'letters-sdf.png'), optimize=True)
-    log('atlas', aw, 'x', ah)
+    # the height atlas, normalised to its maximum, in the same 16-bit encoding
+    hmax = float(math.ceil(hatlas.max() + 1.0))
+    h16 = np.clip(np.round(hatlas / hmax * 65535.0), 0, 65535).astype(np.uint32)
+    hrgb = np.zeros((ah, aw, 3), np.uint8)
+    hrgb[..., 0] = (h16 >> 8).astype(np.uint8)
+    hrgb[..., 1] = (h16 & 255).astype(np.uint8)
+    Image.fromarray(hrgb, 'RGB').save(os.path.join(out_dir, 'letters-height.png'), optimize=True)
+    log('atlas', aw, 'x', ah, ' height max', hmax)
     for c in cells:
         bx0, by0, bx1, by1 = c['box']
         ax0, ay0, ax1, ay1 = c['atlas_px']
@@ -174,7 +217,8 @@ def build_letters(W, H, out_dir, dbg):
         L['rim'] = samples
     if dbg:
         Image.fromarray((atlas * 255).astype(np.uint8)).resize((aw // 2, ah // 2)).save(os.path.join(dbg, 'atlas_half.png'))
-    return letters, full_mask, dict(width=aw, height=ah, spread=SDF_SPREAD, scale=SDF_SCALE)
+    return letters, full_mask, dict(width=aw, height=ah, spread=SDF_SPREAD, scale=SDF_SCALE,
+                                    heightFile='letters-height.png', heightMax=hmax)
 
 
 # --------------------------------------------------------------------------- regions

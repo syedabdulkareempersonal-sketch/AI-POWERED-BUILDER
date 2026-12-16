@@ -73,9 +73,11 @@ const ADDITIVE = {
 };
 
 /* ------------------------------------------------------------------ background */
-export function createBackground(meta) {
+export function createBackground(meta, lettersTex) {
   const ringCenters = meta.letters.map((L) => new THREE.Vector4(L.center[0] / COMPOSITION.width, 1 - L.center[1] / COMPOSITION.height, -1, 0));
   const ringColors = PALETTE.letterCore.map((c) => new THREE.Vector3(...c.map((v) => v * 0.6 + 0.4)));
+  // uv x just past each letter's ink, to tell stamped glass from empty space
+  const stampEdges = meta.letters.map((L) => (L.ink[2] + 6) / COMPOSITION.width);
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uHaze: { value: 0 },
@@ -85,6 +87,8 @@ export function createBackground(meta) {
       uRings: { value: ringCenters },
       uRingCol: { value: ringColors },
       uTime: { value: 0 },
+      uLetters: { value: lettersTex },
+      uStampEdge: { value: -1 },
     },
     vertexShader: FULLSCREEN_VERT,
     fragmentShader: /* glsl */ `
@@ -95,6 +99,8 @@ export function createBackground(meta) {
       uniform vec4 uRings[6];
       uniform vec3 uRingCol[6];
       uniform float uTime;
+      uniform sampler2D uLetters;
+      uniform float uStampEdge;   // right edge of the last stamped letter (uv x)
       varying vec2 vUv;
       void main() {
         vec2 p = vUv;
@@ -116,6 +122,7 @@ export function createBackground(meta) {
                  + tint * halo * 0.05 + vec3(1.0, 0.97, 0.95) * hot * 0.9);
         }
         // impact energy rings
+        float glass = texture2D(uLetters, vec2(p.x, 1.0 - p.y)).r * step(p.x, uStampEdge);
         for (int i = 0; i < 6; i++) {
           vec4 r = uRings[i];
           if (r.z <= 0.0 || r.z > 1.5) continue;
@@ -124,7 +131,7 @@ export function createBackground(meta) {
           float R = 0.03 + r.z * 0.85 - 0.25 * r.z * r.z;
           float w = 0.008 + 0.03 * r.z;
           float ring = exp(-pow((dist - R) / w, 2.0)) * exp(-r.z / 0.3);
-          col += uRingCol[i] * ring * 0.05 * r.w;
+          col += uRingCol[i] * ring * 0.05 * r.w * (1.0 - glass);
         }
         gl_FragColor = vec4(col, 1.0);
       }
@@ -141,11 +148,14 @@ export function createBackground(meta) {
     u.uSweep.value = state.sweep;
     u.uSweepAmt.value = state.sweepAmt;
     u.uTime.value = t;
+    let edge = -1;
     for (let i = 0; i < 6; i++) {
       const a = t - BEATS.impacts[i];
       ringCenters[i].z = a;
       ringCenters[i].w = i === 5 ? 1.3 : 1.0;
+      if (a >= 0) edge = stampEdges[i];
     }
+    u.uStampEdge.value = edge;
   }
   return { mesh, material, update, ringCenters };
 }
@@ -192,7 +202,7 @@ void main() {
   float catchLight = exp(-pow((sx - uSweep) * 1.7778 / 0.11, 2.0)) * uSweepAmt;
   float twinkle = 0.6 + 0.4 * sin(uTime * (0.7 + 2.3 * aSeed2.y) + ph * 3.0);
   float energy = pow((size + 1.0) / diam0, 2.0) * resNorm;
-  vAmp = uAmount * (0.07 + 0.2 * aSeed2.x) * twinkle * (1.0 + 9.0 * catchLight) * max(energy, 0.02 * resNorm);
+  vAmp = uAmount * (0.07 + 0.2 * aSeed2.x) * twinkle * (1.0 + 4.0 * catchLight) * max(energy, 0.02 * resNorm);
   if (uOverlay > 0.5) vAmp = uAmount * (0.10 + 0.2 * aSeed2.x) * twinkle * max(energy, 0.08 * resNorm);
   vec3 silver = vec3(0.8, 0.86, 0.95);
   vec3 crimson = vec3(1.0, 0.18, 0.22);

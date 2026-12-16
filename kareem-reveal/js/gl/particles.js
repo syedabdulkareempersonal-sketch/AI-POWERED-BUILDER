@@ -13,11 +13,12 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { BEATS, HALF_H, HALF_W, TUNING, refToWorld } from '../config.js';
 import { HASH, NOISE, MOTION, FULLSCREEN_VERT } from './glsl.js';
+import { silhouetteGlow } from '../timeline.js';
 import { STREAK, STREAK_FRAG, quadGeometry } from './fx.js';
 
 const TEX_W = 512;
 const VORTEX_CENTER = refToWorld(1385, 900);
-const VORTEX_GAIN = 0.62;
+const VORTEX_GAIN = 0.3;
 // every particle is at rest on its target from here on
 export const T_STATIC = BEATS.stages[6][1] + BEATS.flight[1] * 0.2 + 0.05;
 
@@ -25,14 +26,36 @@ const COLOR_CHUNK = /* glsl */ `
 vec3 srgbToLinear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
-// energy colour of an airborne particle: born crimson on K-A-R, cyan on E-E-M, silver everywhere
+// energy colour of an airborne particle: mostly silver-white glitter, with crimson
+// accents born on K-A-R and cyan on E-E-M; twinkling glints burn white
 vec3 energyColor(float letter, vec4 r) {
   vec3 crimson = vec3(1.0, 0.075, 0.12);
   vec3 cyan = vec3(0.16, 0.74, 1.0);
   vec3 silver = mix(vec3(0.78, 0.85, 1.0), vec3(1.0), r.x);
   float side = letter / 5.0;
   vec3 tint = r.z < mix(0.88, 0.12, side) ? crimson : cyan;
-  return r.w < 0.36 ? silver : tint;
+  vec3 c = r.w < 0.58 ? silver : tint;
+  return r.y > 0.91 ? mix(c, vec3(1.0), 0.75) : c;
+}
+// brightness of an airborne particle: most are faint, a few are bright glints
+float glintGain(vec2 key) {
+  float b = hash42(key + vec2(71.3, 5.9)).x;
+  return 0.05 + 2.6 * b * b * b * b * b * b;
+}
+// world point -> letters-mask uv, along the view ray onto the picture plane
+uniform sampler2D uLetters;
+float behindGlass(vec3 p) {
+  float k = cameraPosition.z / max(cameraPosition.z - p.z, 1e-3);
+  vec2 q = cameraPosition.xy + (p.xy - cameraPosition.xy) * k;
+  float m = texture2D(uLetters, vec2(q.x / ${(2 * HALF_W).toFixed(4)} + 0.5, 0.5 - q.y / ${(2 * HALF_H).toFixed(4)})).r;
+  return 1.0 - 0.85 * m * smoothstep(0.0, -0.06, p.z);
+}
+// the silhouette outline lands first and glows with the reference's rim lights (crimson
+// from the left, cyan from the right) until the figure has filled in
+uniform float uSilGlow;
+vec3 silColor(float x) {
+  float side = smoothstep(-0.3, 0.3, x - 0.025);
+  return mix(vec3(1.0, 0.1, 0.18), vec3(0.22, 0.82, 1.0), side) * 1.5 + vec3(0.5, 0.55, 0.6);
 }
 float twinkle(vec4 r, float t) {
   if (r.y < 0.91) return 1.0;
@@ -127,6 +150,7 @@ ${COLOR_CHUNK}
 varying vec3 vColor;
 varying float vAmp;
 varying float vSoft;
+varying float vHead;
 vec3 unpack3(float a) {
   float c = floor(a / 65536.0);
   a -= c * 65536.0;
@@ -144,12 +168,14 @@ void main() {
   if (uPass < 0.5) {
     float a = land * vis;
     if (a < 0.003) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    float sil = aMeta.y < 0.5 ? uSilGlow : 0.0;
     vec4 cN = projectionMatrix * viewMatrix * vec4(pn.xyz, 1.0);
     vec2 sN = (cN.xy / cN.w * 0.5 + 0.5) * uViewport;
-    vec2 s = sN + position.xy * (0.5 * uCellPx);
+    vec2 s = sN + position.xy * (0.5 * uCellPx * (1.0 + 0.8 * sil));
     gl_Position = vec4((s / uViewport * 2.0 - 1.0) * cN.w, cN.z, cN.w);
-    vColor = tgt;
+    vColor = tgt + sil * silColor(pn.x);
     vAmp = a;
+    vHead = 0.0;
     vSoft = 0.0;
     vLocal = vec2(0.0);
     vHalf = vec2(1.0);
@@ -161,23 +187,27 @@ void main() {
   vec4 r = hash42(key + vec2(31.7, 11.3));
   // sizes are authored at 1080p and scaled; energy is normalised by footprint so
   // the swarm has the same brightness at every resolution
-  float size = 0.55 + 1.5 * r.x * r.x * r.x;
+  float size = 0.6 + 2.6 * r.x * r.x * r.x * r.x * r.x;
   // focus on the picture plane: particles in front of it bloom into bokeh, those
-  // behind it only soften a little and fade with distance
+  // behind it soften and fade with distance
   float zf = pn.z;
-  float cap = r.y < 0.06 ? uMaxCoc : 1.6;
-  float coc = min(uDof * (zf > 0.0 ? zf * 1.6 : -zf * 0.22), cap);
+  float cap = r.y < 0.06 ? uMaxCoc : 2.5;
+  float coc = min(uDof * (zf > 0.0 ? zf * 1.6 : -zf * 0.5), cap);
   float hw0 = 0.5 * size + coc + 0.6;
   float hw = max(hw0 * uPxScale, 0.7);
   float far = mix(1.0, 0.4, smoothstep(0.0, -1.5, zf));
   gl_Position = streakQuad(pn.xyz, pp.xyz, hw, position.xy);
-  float energy = max(pow((0.5 * size + 0.6) / hw0, 2.0), 0.03) * pow(hw0 * uPxScale / hw, 2.0);
+  float energy = max(pow((0.5 * size + 0.6) / hw0, 1.3), 0.06) * pow(hw0 * uPxScale / hw, 2.0);
   float spread = 1.0 + (vHalf.x - vHalf.y) / (1.6 * vHalf.y);
   vSoft = clamp(coc / hw0, 0.0, 1.0);
   float toward = smoothstep(0.3, 0.84, pp.w);
   vec3 e = energyColor(aMeta.x, r);
-  vColor = mix(e, max(tgt * 1.6, vec3(0.015)), toward);
-  vAmp = uGlow * a * energy / spread * twinkle(r, uTime) * (0.16 + 2.4 * pow(r.w, 5.0)) * far;
+  vec3 dest = max(tgt * 1.6, vec3(0.015)) + (aMeta.y < 0.5 ? 0.5 * uSilGlow : 0.0) * silColor(pn.x);
+  vColor = mix(e, dest, toward);
+  float amp = uGlow * a * energy * twinkle(r, uTime) * glintGain(key) * far * behindGlass(pn.xyz);
+  // half of the light sits in a glint at the head, the rest is spread along the trail
+  vAmp = 0.5 * amp / spread;
+  vHead = 0.5 * amp;
 }
 `;
 
@@ -187,6 +217,7 @@ ${STREAK_FRAG}
 varying vec3 vColor;
 varying float vAmp;
 varying float vSoft;
+varying float vHead;
 void main() {
   if (uPass < 0.5) {
     gl_FragColor = vec4(vColor * vAmp, vAmp);
@@ -196,11 +227,16 @@ void main() {
   if (r > 1.0) discard;
   float core = exp(-r * r * 4.5);
   float disc = smoothstep(1.0, 0.82, r) * (0.72 + 0.28 * smoothstep(0.45, 0.95, r));
-  gl_FragColor = vec4(vColor * vAmp * mix(core, disc, vSoft), 0.0);
+  // the trail tapers from the head (now, at +x) to its faint tail (one shutter ago)
+  float run = vHalf.x - vHalf.y;
+  float taper = mix(1.0, mix(0.12, 1.0, smoothstep(-run, run, vLocal.x)), clamp(run / vHalf.y, 0.0, 1.0));
+  vec2 hd = vec2(vLocal.x - run, vLocal.y) / vHalf.y;
+  float head = exp(-dot(hd, hd) * 4.5);
+  gl_FragColor = vec4(vColor * (vAmp * taper * mix(core, disc, vSoft) + vHead * mix(head, disc * step(dot(hd, hd), 1.0), vSoft)), 0.0);
 }
 `;
 
-function createFull(renderer, P, sdf) {
+function createFull(renderer, P, sdf, lettersTex) {
   const N = P.count;
   const H = Math.ceil(N / TEX_W);
   const ts = new Float32Array(TEX_W * H * 4);
@@ -287,6 +323,8 @@ function createFull(renderer, P, sdf) {
     uTime: { value: 0 },
     uGlow: { value: 1 },
     uSwarm: { value: 0 },
+    uSilGlow: { value: 0 },
+    uLetters: { value: lettersTex },
     uViewport: { value: new THREE.Vector2(1, 1) },
   };
   const opaqueMat = new THREE.ShaderMaterial({
@@ -372,26 +410,28 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(m.pos, 1.0);
   vec3 tgt = srgbToLinear(aColor.rgb);
   if (uPass < 0.5) {
-    gl_PointSize = uCellPx;
-    vColor = tgt;
+    float sil = aInfo.x < 0.5 ? uSilGlow : 0.0;
+    gl_PointSize = uCellPx * (1.0 + 0.8 * sil);
+    vColor = tgt + sil * silColor(m.pos.x);
     vAmp = a;
     vSoft = 0.0;
     return;
   }
   vec4 r = hash42(aKey + vec2(31.7, 11.3));
-  float size = 0.7 + 1.6 * r.x * r.x * r.x;
+  float size = 0.7 + 2.6 * r.x * r.x * r.x * r.x * r.x;
   float zf = m.pos.z;
-  float cap = r.y < 0.06 ? uMaxCoc : 1.6;
-  float coc = min(uDof * (zf > 0.0 ? zf * 1.6 : -zf * 0.22), cap);
+  float cap = r.y < 0.06 ? uMaxCoc : 2.5;
+  float coc = min(uDof * (zf > 0.0 ? zf * 1.6 : -zf * 0.5), cap);
   float far = mix(1.0, 0.4, smoothstep(0.0, -1.5, zf));
   float diam0 = size + 2.0 * coc + 1.0;
   float diam = max(diam0 * uPxScale, 1.5);
   gl_PointSize = diam;
   vSoft = clamp(2.0 * coc / diam0, 0.0, 1.0);
   float toward = smoothstep(0.3, 0.84, m.u);
-  vColor = mix(energyColor(aInfo.z, r), max(tgt * 1.6, vec3(0.015)), toward);
-  vAmp = uGlow * a * max(pow((size + 1.0) / diam0, 2.0), 0.03) * pow(diam0 * uPxScale / diam, 2.0)
-       * twinkle(r, uTime) * (0.16 + 2.4 * pow(r.w, 5.0)) * far;
+  vec3 dest = max(tgt * 1.6, vec3(0.015)) + (aInfo.x < 0.5 ? 0.5 * uSilGlow : 0.0) * silColor(m.pos.x);
+  vColor = mix(energyColor(aInfo.z, r), dest, toward);
+  vAmp = uGlow * a * max(pow((size + 1.0) / diam0, 1.3), 0.06) * pow(diam0 * uPxScale / diam, 2.0)
+       * twinkle(r, uTime) * glintGain(aKey) * far * behindGlass(m.pos);
 }
 `;
 
@@ -414,7 +454,7 @@ void main() {
 }
 `;
 
-function createLite(renderer, P, sdf) {
+function createLite(renderer, P, sdf, lettersTex) {
   const N = P.count;
   const tsArr = new Float32Array(N * 4);
   const keys = new Float32Array(N * 2);
@@ -442,6 +482,8 @@ function createLite(renderer, P, sdf) {
     uMaxCoc: { value: TUNING.maxBokehPx * 0.6 },
     uGlow: { value: 1 },
     uSwarm: { value: 0 },
+    uSilGlow: { value: 0 },
+    uLetters: { value: lettersTex },
     uViewport: { value: new THREE.Vector2(1, 1) },
   };
   const make = (pass) =>
@@ -474,9 +516,11 @@ function createLite(renderer, P, sdf) {
 }
 
 /* ================================================================== facade */
-export function createParticles(renderer, assets, tier, sdf) {
+
+export function createParticles(renderer, assets, tier, sdf, lettersTex) {
   const P = assets.particles;
-  const impl = tier === 'full' ? createFull(renderer, P, sdf) : createLite(renderer, P, sdf);
+  // the letters mask (shared) lets particles behind the picture plane pass behind the glass
+  const impl = tier === 'full' ? createFull(renderer, P, sdf, lettersTex) : createLite(renderer, P, sdf, lettersTex);
   const u = impl.shared;
   function update(state, t, view) {
     u.uTime.value = t;
@@ -485,6 +529,7 @@ export function createParticles(renderer, assets, tier, sdf) {
     u.uCellPx.value = view.cellPx;
     u.uViewport.value.set(view.width, view.height);
     u.uGlow.value = 0.95 * TUNING.flightGlow;
+    u.uSilGlow.value = silhouetteGlow(t);
     impl.group.visible = t >= BEATS.emerge[0];
   }
   return {
