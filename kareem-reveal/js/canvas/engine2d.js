@@ -11,9 +11,9 @@
  *   1  black + ambient haze (cached gradient levels, cross-faded) + impact pulse
  *   2  intro light sweep + anamorphic streak
  *   3  impact rings (on the plane, behind the stamped letter)
- *   4  glass letters: sprites cut once per size from the reference's own letter glass (as the
- *      WebGL tiers), perspective scale from depth, motion-blur copies in flight, glint, impact
- *      flash; the travelling word sheen on the rims
+ *   4  glass letters: sprites cut once per size (on first use) from the reference's own letter
+ *      glass (as the WebGL tiers), perspective scale from depth, motion-blur copies in flight,
+ *      glint, impact flash; the travelling word sheen on the rims
  *   5  landed particles: one texel per particle in a grid-sized mosaic, nearest-neighbour upscaled,
  *      opaque so the forming portrait occludes the letters behind it
  *   6  point layer: dust, sparks and airborne particles splatted additively in JS into a persistent
@@ -26,12 +26,13 @@
  *
  * Interactive playback only (never with opts.capture): the backing store is bounded to 1920x1080
  * pixels, and adapt(fps) (called by main.js) lowers the internal resolution in steps (x0.84, x0.7,
- * x0.58) if playback stays below ~28 fps; the browser scales the canvas up to its CSS size.
+ * x0.58) if playback stays below ~28 fps (on a display slower than ~42 Hz: below 1.5 refreshes);
+ * the browser scales the canvas up to its CSS size. The final hold returns to full resolution.
  *
  * Optional: opts.profile = true records per-section times (ms) in engine.stats.sections.
  */
 import { COMPOSITION, CAMERA, BEATS, PALETTE, TUNING, refToWorld } from '../config.js';
-import { letterPose, createTimeline, silhouetteGlow } from '../timeline.js';
+import { letterPose, createTimeline, silhouetteGlow, vignetteSpare, letterColumns } from '../timeline.js';
 
 const REF_W = COMPOSITION.width;
 const REF_H = COMPOSITION.height;
@@ -610,7 +611,8 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   let dirty = true;
   let refCanvas = null;
   let refMasked = null;
-  let vignetteCanvas = null;
+  let vignetteBase = null;   // the falloff alone, built on first use (see drawVignette)
+  let vignetteCanvas = null; // the falloff with the stamped letters spared
   let vignetteKey = -1;
   let featherCanvas = null;
   let bandCanvas = null;
@@ -623,7 +625,15 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   let ptsCtx = null;
   // black background + ambient haze: two cached levels (see drawBackground)
   const hazeSlots = [{ canvas: null, level: -1 }, { canvas: null, level: -1 }];
+  // letter sprites (and the sheen light), cut on first use for the full-resolution backing store
+  // (scale step 0): at a reduced step they are drawn scaled, so an adapt step never re-cuts them.
+  // spriteKx / spriteKy: canvas px per reference px they were cut at; sheenY0: the sheen's top row
   let sprites = null;
+  let spriteW = 0;
+  let spriteH = 0;
+  let spriteKx = 1;
+  let spriteKy = 1;
+  let sheenY0 = 0;
   let glowSprite = null;
   let starSprite = null;
   let streakSprite = null;
@@ -815,13 +825,14 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     return { start, idx: Int32Array.from(idx), wgt: Float32Array.from(wgt) };
   }
 
-  // the glass band resampled onto a sprite grid (canvas px [ox, ox + w) x [oy, oy + h)):
-  // sRGB 0..255 per channel, area-filtered like the reference it is compared with
-  function glassOnGrid(glass, ox, oy, w, h) {
+  // the glass band resampled onto a sprite grid (px [ox, ox + w) x [oy, oy + h) of a canvas with
+  // qx, qy px per reference px): sRGB 0..255 per channel, area-filtered like the reference it is
+  // compared with
+  function glassOnGrid(glass, ox, oy, w, h, qx, qy) {
     const Gm = meta.glass;
     const out = new Float32Array(w * h * 3);
-    const tx = resampleTaps(w, ox / kx - Gm.x0, 1 / kx, glass.w);
-    const ty = resampleTaps(h, oy / ky - Gm.y0, 1 / ky, glass.h);
+    const tx = resampleTaps(w, ox / qx - Gm.x0, 1 / qx, glass.w);
+    const ty = resampleTaps(h, oy / qy - Gm.y0, 1 / qy, glass.h);
     if (!tx.idx.length || !ty.idx.length) return out;
     const j0 = tx.idx[0];
     const nc = (tx.idx[tx.idx.length - 1] - j0 + 1) * 3;
@@ -935,7 +946,14 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     return s;
   }
 
-  // Sprites per letter, once per size (three mip levels each):
+  // the rows of the word (light bands are confined to them) on a canvas of height h, qy px per
+  // reference px: [first row, row count]
+  function wordRows(qy, h) {
+    const y0 = Math.max(0, Math.floor((meta.capHeight[0] - 40) * qy));
+    return [y0, Math.min(h, Math.ceil((meta.capHeight[1] + 40) * qy)) - y0];
+  }
+
+  // Sprites per letter, once per size (three mip levels each), for a cw x ch canvas:
   //  body   the letter's own glass: the band image cut to its box, owned pixels only (aux G, so a
   //         neighbour's glass inside the box stays out), alpha = smoothstep(-8.5, -6, depth) as in
   //         letters.js. Straight sRGB, no shading: a stamped letter at rest is the reference letter.
@@ -943,16 +961,17 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   //         outside standing in for the bloom
   //  rim    cold edge light of the pre-stamp glint
   // and the word sheen light (letters.js at the band centre: 1.2 x bevel + 1.6 x glass luminance)
-  function buildLetterSprites() {
+  function buildLetterSprites(cw, ch) {
+    const qx = cw / REF_W; // sprite px per reference px
+    const qy = ch / REF_H;
     const Gm = meta.glass;
     const glass = pixelsOf(assets.glass);
     const aux = pixelsOf(assets.glassAux);
     const auxScale = Gm.auxScale || 2;
     const bevel = TUNING.bevel;
     // sheen light over the band rows (hue x alpha, added)
-    const sy0 = bandCanvas.y0;
-    const sh = bandCanvas.height;
-    const sheenImg = new ImageData(W, sh);
+    const [sy0, sh] = wordRows(qy, ch);
+    const sheenImg = new ImageData(cw, sh);
     const SH = sheenImg.data;
     const toCanvas = (img) => {
       const c = makeCanvas(img.width, img.height);
@@ -969,17 +988,17 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       const sheenC = [0.8, 0.92, 1].map((v, c) => 0.5 * mix(v, lin8(rim[c] * 255), 0.3) + 0.5 * [0.85, 0.95, 1][c]);
       const [bx0, by0, bx1, by1] = L.box;
       const [ix0, iy0, ix1, iy1] = L.ink;
-      const ox = Math.floor(bx0 * kx);
-      const oy = Math.floor(by0 * ky);
-      const w = Math.ceil(bx1 * kx) - ox + 1;
-      const h = Math.ceil(by1 * ky) - oy + 1;
+      const ox = Math.floor(bx0 * qx);
+      const oy = Math.floor(by0 * qy);
+      const w = Math.ceil(bx1 * qx) - ox + 1;
+      const h = Math.ceil(by1 * qy) - oy + 1;
       const sdf = sdfSampler(i);
-      const col = glassOnGrid(glass, ox, oy, w, h);
+      const col = glassOnGrid(glass, ox, oy, w, h, qx, qy);
       const own = i * 40;
-      // glitter colour (linear) and speck size as letters.js for a letter at rest (fwidth = 1 / kx)
+      // glitter colour (linear) and speck size as letters.js for a letter at rest (fwidth = 1 / qx)
       const hi = i >= 3 ? [0.12, 0.78, 1.0] : [1.0, 0.1, 0.16];
-      const gc = [1.0, 0.95, 0.93].map((v, c) => mix(v, hi[c], 0.2) * mix(0.5, 1, 1 - smoothstep(1.6, 3.2, 1 / kx)));
-      const sz = Math.max(0.55, 0.42 / kx);
+      const gc = [1.0, 0.95, 0.93].map((v, c) => mix(v, hi[c], 0.2) * mix(0.5, 1, 1 - smoothstep(1.6, 3.2, 1 / qx)));
+      const sz = Math.max(0.55, 0.42 / qx);
       const bodyImg = new ImageData(w, h);
       const flashImg = new ImageData(w, h);
       const rimImg = new ImageData(w, h);
@@ -987,13 +1006,13 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       const F = flashImg.data;
       const R = rimImg.data;
       for (let py = 0, p = 0; py < h; py++) {
-        const Y = (py + oy + 0.5) / ky;
+        const Y = (py + oy + 0.5) / qy;
         const av = Math.floor((Y - Gm.y0) / auxScale);
         const auxRow = av >= 0 && av < aux.h ? av * aux.w : -1;
         const srow = py + oy - sy0;
-        const sheenRow = srow >= 0 && srow < sh ? srow * W : -1;
+        const sheenRow = srow >= 0 && srow < sh ? srow * cw : -1;
         for (let px = 0; px < w; px++, p++) {
-          const X = (px + ox + 0.5) / kx;
+          const X = (px + ox + 0.5) / qx;
           const d = sdf(X, Y);
           const o = p * 4;
           const c3 = p * 3;
@@ -1033,7 +1052,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
             lb = cover * ((0.6 * col[c3 + 2]) / 255 + flashRim[2] * rr);
             // sheen light inside the outline, what letters.js adds at the band centre
             const sx = px + ox;
-            if (q >= 0 && sheenRow >= 0 && sx >= 0 && sx < W) {
+            if (q >= 0 && sheenRow >= 0 && sx >= 0 && sx < cw) {
               const r0 = col[c3] / 255;
               const g0 = col[c3 + 1] / 255;
               const b0 = col[c3 + 2] / 255;
@@ -1090,11 +1109,11 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       const ih = iy1 - iy0;
       return {
         ox, oy, w, h,
-        cx: L.center[0] * kx,
-        cy: L.center[1] * ky,
+        cx: L.center[0] * qx,
+        cy: L.center[1] * qy,
         // glint anchor: just inside the top-left corner of the ink box
-        gx: (ix0 + 0.06 * iw) * kx,
-        gy: (iy0 + 0.04 * ih) * ky,
+        gx: (ix0 + 0.06 * iw) * qx,
+        gy: (iy0 + 0.04 * ih) * qy,
         body: [body, body1, halfOf(body1)],
         flash: [flash, flash1, halfOf(flash1)],
         rim: [rimSp, rim1, halfOf(rim1)],
@@ -1102,13 +1121,27 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     });
     if (sheenCanvas) sheenCanvas.width = sheenCanvas.height = 0;
     sheenCanvas = toCanvas(sheenImg);
+    sheenY0 = sy0;
+    spriteW = cw;
+    spriteH = ch;
+    spriteKx = qx;
+    spriteKy = qy;
   }
 
+  // the letter sprites, cut on first use for the backing store at scale step 0 (see sprites)
+  function ensureSprites() {
+    const [cw, ch] = backingSize(applied, 0);
+    if (!sprites || cw !== spriteW || ch !== spriteH) buildLetterSprites(cw, ch);
+  }
+
+  // every canvas of the backing-store size (the letter sprites are cut apart, see ensureSprites);
+  // the ones replaced are released at once rather than left to the garbage collector
   function buildSizeDependent() {
     kx = W / REF_W;
     ky = H / REF_H;
     kxw = kx * 1000;
     kyw = ky * 1000;
+    for (const c of [refCanvas, refMasked, vignetteBase, vignetteCanvas, featherCanvas, bandCanvas, ptsCanvas]) if (c) c.width = c.height = 0;
     // reference, pre-scaled once (blitted 1:1 every frame)
     refCanvas = makeCanvas(W, H);
     {
@@ -1131,21 +1164,19 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       g.drawImage(refCanvas, 0, 0);
       g.globalCompositeOperation = 'destination-in';
       g.drawImage(m, 0, 0);
+      m.width = m.height = 0;
     }
-    // vignette: rendered on demand for the current strength (see drawVignette)
-    vignetteCanvas = makeCanvas(W, H);
-    vignetteKey = -1;
+    // vignette: rendered on first use (see drawVignette)
+    vignetteBase = vignetteCanvas = null;
     featherCanvas = makeCanvas(Math.ceil(W * FEATHER) + 4, H);
     // light bands (sheen / restore) are confined to the rows of the word
-    const wy0 = Math.max(0, Math.floor((meta.capHeight[0] - 40) * ky));
-    const wy1 = Math.min(H, Math.ceil((meta.capHeight[1] + 40) * ky));
-    bandCanvas = makeCanvas(Math.ceil(W * 0.36), wy1 - wy0);
+    const [wy0, wh] = wordRows(ky, H);
+    bandCanvas = makeCanvas(Math.ceil(W * 0.36), wh);
     bandCanvas.y0 = wy0;
     ptsCanvas = makeCanvas(W, H);
     ptsCtx = ptsCanvas.getContext('2d');
     ptsImg = ptsCtx.createImageData(W, H);
     pts32 = new Uint32Array(ptsImg.data.buffer);
-    buildLetterSprites();
     for (const sl of hazeSlots) {
       if (sl.canvas) sl.canvas.width = sl.canvas.height = 0;
       sl.canvas = null;
@@ -1322,8 +1353,11 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   // perspective about a fixed point and lands exactly on its coordinates, never sliding across the
   // letters already stamped. Only the camera push moves the anchor (sa = 1 once the push is over).
   // The lateral arc and the impact vibration are offsets at the letter's depth (scaled by s).
+  // At a reduced scale step the sprites (cut at step 0) are scaled by ux, uy on top.
   function placeLetter(i, pose, out) {
     const sp = sprites[i];
+    const ux = kx / spriteKx;
+    const uy = ky / spriteKy;
     const z = pose.z || 0;
     const s = D / (D + cam.push - z);           // perspective scale of the letter
     const sa = (D - z) / (D + cam.push - z);    // scale of its anchor about the frame centre
@@ -1331,12 +1365,12 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     const offY = -((pose.oy || 0) + (pose.vy || 0)) * kyw * s;
     const fx = Math.cos(pose.ry || 0);
     const fy = Math.cos(pose.rx || 0);
-    screenOf(sp.cx, sp.cy, sa, tmp2);
+    screenOf(sp.cx * ux, sp.cy * uy, sa, tmp2);
     tmp2[0] += cam.roll ? offX * cam.cr - offY * cam.sr : offX;
     tmp2[1] += cam.roll ? offX * cam.sr + offY * cam.cr : offY;
-    const sw = s * fx;
-    const sh = s * fy;
-    if (!cam.roll && Math.abs(s - 1) < 2e-4 && Math.abs(sa - 1) < 2e-4 && Math.abs(offX) < 0.02 && Math.abs(offY) < 0.02 && fx > 0.99999 && fy > 0.99999) {
+    const sw = s * fx * ux;
+    const sh = s * fy * uy;
+    if (ux === 1 && uy === 1 && !cam.roll && Math.abs(s - 1) < 2e-4 && Math.abs(sa - 1) < 2e-4 && Math.abs(offX) < 0.02 && Math.abs(offY) < 0.02 && fx > 0.99999 && fy > 0.99999) {
       out.x = sp.ox;
       out.y = sp.oy;
       out.w = sp.w;
@@ -1367,8 +1401,11 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   // n sub-frame poses spread over the shutter, n = ceil(edge travel / 2 px) clamped to 1..8, each
   // with weight 1/n. The copies are summed ('lighter', premultiplied, alpha / n each) into a scratch
   // canvas that is then laid over the frame, so the result is the mean of the n "copy over frame"
-  // images: a smooth blur, no stacked echo outlines.
+  // images: a smooth blur, no stacked echo outlines. In live playback the copies of one letter
+  // cover at most BLUR_BUDGET canvas px (5 copies of the widest letter at 1080p, from a softer mip
+  // level where that leaves gaps); a capture is never limited (as letterBudget in gl/engine.js).
   const BLUR_MAX = 8;
+  const BLUR_BUDGET = opts.capture ? Infinity : 2e6;
   const blurPlace = Array.from({ length: BLUR_MAX }, newPlace);
   const blurAlpha = new Float64Array(BLUR_MAX);
   const blurFlash = new Float64Array(BLUR_MAX);
@@ -1389,7 +1426,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       placeLetter(i, pk, pl);
       if (lvlBias) pl.lvl = Math.min(2, pl.lvl + lvlBias);
       blurAlpha[k] = clamp01((pk.alpha || 0) * dim) / ns;
-      blurFlash[k] = ((pk.flash || 0) * dim) / ns;
+      blurFlash[k] = (pk.flash || 0) / ns;
       if (pl.x < x0) x0 = pl.x;
       if (pl.y < y0) y0 = pl.y;
       if (pl.x + pl.w > x1) x1 = pl.x + pl.w;
@@ -1423,20 +1460,42 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     }
     ctx.globalAlpha = 1;
     ctx.drawImage(blurCanvas, 0, 0, bw, bh, bx, by, bw, bh);
-    // the impact flash is additive: every sample adds its own share straight onto the frame
-    ctx.globalCompositeOperation = 'lighter';
+    // the impact flash is additive and lights up at impact, where the samples that carry it all
+    // but coincide: one copy at their flash-weighted mean placement (the sharpest of their mip
+    // levels) adds their summed light
+    let fs = 0;
+    let fx = 0;
+    let fy = 0;
+    let fw = 0;
+    let fh = 0;
+    let fl = 2;
     for (let k = 0; k < ns; k++) {
-      if (blurFlash[k] < 5e-4) continue;
+      const f = blurFlash[k];
+      if (f < 5e-4) continue;
       const pl = blurPlace[k];
-      ctx.globalAlpha = clamp01(blurFlash[k]);
-      ctx.drawImage(sp.flash[pl.lvl], pl.x, pl.y, pl.w, pl.h);
+      fs += f;
+      fx += f * pl.x;
+      fy += f * pl.y;
+      fw += f * pl.w;
+      fh += f * pl.h;
+      if (pl.lvl < fl) fl = pl.lvl;
     }
-    ctx.globalCompositeOperation = 'source-over';
+    if (fs > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = clamp01(fs);
+      ctx.drawImage(sp.flash[fl], fx / fs, fy / fs, fw / fs, fh / fs);
+      ctx.globalCompositeOperation = 'source-over';
+    }
   }
 
   function drawLetters(state, t) {
     const L = state.letters;
-    const dim = state.wordDim == null ? 1 : state.wordDim;
+    if (!L.some((p) => p && p.visible)) return;
+    ensureSprites();
+    // wordDim is a gain in linear light (letters.js dims the glass before its sRGB encode; the
+    // flash and the sheen are added after it, undimmed): over the dark frame the body's opacity
+    // is that gain's sRGB encode
+    const dim = srgbOf(state.wordDim == null ? 1 : state.wordDim);
     const shutter = TUNING.letterShutter;
     // far letters first (in-flight letters pass behind the landed ones)
     for (let a = 1; a < 6; a++) {
@@ -1464,6 +1523,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
         placeLetter(i, q.visible ? q : pose, placeOpen);
         const travel = cornerTravel(place, placeOpen);
         ns = clamp(Math.ceil(travel / 2), 1, BLUR_MAX);
+        ns = Math.min(ns, Math.max(2, Math.floor(BLUR_BUDGET / (place.w * place.h)))); // live: area budget
         // copies further apart than 3 px (large canvases, last frames of the flight) come from the
         // next, softer mip level so the gaps between them do not show as steps
         lvlBias = travel / ns > 3 ? 1 : 0;
@@ -1479,7 +1539,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
         if (flash > 0.004) {
           // impact flash: white-hot rim, the glass lit in its own colour
           ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = clamp01(flash * dim);
+          ctx.globalAlpha = clamp01(flash);
           ctx.drawImage(sp.flash[place.lvl], place.x, place.y, place.w, place.h);
           ctx.globalCompositeOperation = 'source-over';
         }
@@ -1542,11 +1602,12 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
 
   // Word sheen, as letters.js: a narrow reflection runs across the finished word along
   // x + 0.42 y = S (reference px), profile exp(-(offset / 24)^2). Its light (built with the
-  // sprites: what letters.js adds at the band centre, mostly on the rims) is cut to the band
-  // by a gradient and added.
+  // sprites: what letters.js adds at the band centre, mostly on the rims, after its word dimming)
+  // is cut to the band by a gradient and added.
   function drawSheen(state) {
-    const amt = (state.wordSheenAmt || 0) * (state.wordDim == null ? 1 : state.wordDim);
-    if (amt < 0.003 || !sheenCanvas) return;
+    const amt = state.wordSheenAmt || 0;
+    if (amt < 0.003) return;
+    ensureSprites();
     const S = state.wordSheen * (REF_W + 600) - 300;
     const bc = bandCanvas;
     const bh = bc.height;
@@ -1561,7 +1622,11 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, w, bh);
-    g.drawImage(sheenCanvas, x0, 0, w, bh, 0, 0, w, bh);
+    const ux = kx / spriteKx;
+    const uy = ky / spriteKy;
+    if (ux === 1 && uy === 1) g.drawImage(sheenCanvas, x0, 0, w, bh, 0, 0, w, bh);
+    // at a reduced scale step: the same rows of the step-0 sheen, scaled
+    else g.drawImage(sheenCanvas, x0 / ux, y0 / uy - sheenY0, w / ux, bh / uy, 0, 0, w, bh);
     // f = (x / kx + 0.42 y / ky - S) / 24 is linear in band px: a gradient along its normal
     const a = 1 / (24 * kx);
     const b = 0.42 / (24 * ky);
@@ -2055,74 +2120,135 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   // Elliptical vignette with a smooth (kink-free) falloff, applied as a multiply by an opaque
   // white-to-grey layer: white is an exact identity, so the untouched centre keeps its exact values
   // (a black layer at tiny alpha would knock dark pixels down by one level along its inner edge).
-  // Rendered at its final strength (gradient dithering survives), re-rendered only if it changes.
-  function drawVignette(state) {
+  // The falloff is rendered once per size at full strength (gradient dithering survives) and laid
+  // over at alpha = strength: a multiply at alpha v gives dst * (1 - v * (1 - layer)), its
+  // darkening scaled by v, so nothing is re-rendered while the vignette fades out.
+  // The glass letters are the reference's own: as in post.js the vignette darkens only the space
+  // around them once they are stamped (the letters mask, their landed footprint, is white in the
+  // layer, per letter column at the letter's sparing weight; in flight a letter is darkened like
+  // the space it crosses). The layer is re-composed only while a weight eases in after an impact.
+  const letterCols = letterColumns(assets.meta.letters);
+  function drawVignette(state, t) {
     const v = clamp01(state.vignette || 0);
     if (v < 0.002) return;
-    const key = Math.round(v * 1000);
-    if (key !== vignetteKey) {
-      const g = vignetteCanvas.getContext('2d');
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalCompositeOperation = 'source-over';
+    if (!vignetteBase) {
+      vignetteBase = makeCanvas(W, H);
+      const g = vignetteBase.getContext('2d');
       g.fillStyle = '#fff';
       g.fillRect(0, 0, W, H);
       g.setTransform(1, 0, 0, H / W, 0, 0);
       const R = W * 0.5 * Math.SQRT2;
-      const k = key / 1000;
       const gr = g.createRadialGradient(W / 2, W / 2, R * 0.28, W / 2, W / 2, R);
       for (let i = 0; i <= 10; i++) {
         const u = i / 10;
         // smooth ease-in from 0 (no visible inner edge) to 0.92 at the corners
-        const dark = k * 0.92 * u * u * (1.6 - 0.6 * u);
+        const dark = 0.92 * u * u * (1.6 - 0.6 * u);
         const c = Math.round(255 * (1 - dark));
         gr.addColorStop(u, `rgb(${c},${c},${c})`);
       }
       g.fillStyle = gr;
       g.fillRect(0, 0, W, W);
       g.setTransform(1, 0, 0, 1, 0, 0);
-      // the glass letters are the reference's own: as in post.js the vignette darkens only the
-      // space around them (the letters mask is white in this layer)
+      vignetteKey = -1;
+    }
+    const spare = [];
+    let key = 0;
+    for (let i = 0; i < 6; i++) {
+      spare.push(Math.round(vignetteSpare(i, t) * 32) / 32);
+      key = key * 33 + spare[i] * 32;
+    }
+    if (key !== vignetteKey) {
+      vignetteKey = key;
+      if (!vignetteCanvas) vignetteCanvas = makeCanvas(W, H);
+      const g = vignetteCanvas.getContext('2d');
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'copy';
+      g.drawImage(vignetteBase, 0, 0);
+      g.globalCompositeOperation = 'source-over';
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = 'high';
-      g.drawImage(lettersMask.canvas, 0, 0, W, H);
-      vignetteKey = key;
+      const { w: mw, h: mh } = lettersMask;
+      const rw = assets.meta.reference.width;
+      for (let i = 0; i < 6; i++) {
+        if (spare[i] <= 0) continue;
+        const x0 = i ? letterCols[i - 1] / rw : 0;
+        const x1 = i < 5 ? letterCols[i] / rw : 1;
+        g.globalAlpha = spare[i];
+        g.drawImage(lettersMask.canvas, x0 * mw, 0, (x1 - x0) * mw, mh, x0 * W, 0, (x1 - x0) * W, H);
+      }
+      g.globalAlpha = 1;
     }
     ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = v;
     ctx.drawImage(vignetteCanvas, 0, 0);
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
 
   /* -------------------------------------------------------------- engine API */
   // Interactive playback only (never in capture mode): the backing store is bounded to
-  // MAX_PIXELS, and adapt() lowers the internal resolution in steps while the measured frame
-  // rate stays below ~28 fps (the browser scales the canvas up to its CSS size). It only ever
-  // steps down, so the picture cannot oscillate; at any resolution a frame is still a pure
-  // function of (state, t).
+  // MAX_PIXELS, and adapt() lowers the internal resolution in steps while playback is slow (the
+  // browser scales the canvas up to its CSS size). Within a pass it only steps down, so the
+  // picture cannot oscillate; the covered final hold (a few ms a frame) goes back to the full
+  // resolution, so the last frame is the exact reference, and a replay starts from there. At any
+  // resolution a frame is still a pure function of (state, t).
   const MAX_PIXELS = 1920 * 1080;
   const SCALE_STEPS = [1, 0.84, 0.7, 0.58];
+  const SETTLE_MS = 150;
   let scaleStep = 0;
   let slowReports = 0;
-  let lastSize = null;
-  function resize(cssWidth, cssHeight, dpr = 1) {
-    lastSize = [cssWidth, cssHeight, dpr];
+  let holding = false;   // the last frame drawn was the covered final hold
+  let lastSize = null;   // [cssWidth, cssHeight, dpr] last asked for
+  let applied = null;    // ... and the one the backing store is sized for
+  let settleTimer = 0;
+  let lastState = null;  // the frame on screen (redrawn when a new size is applied)
+  let lastT = 0;
+
+  // backing-store size of a CSS size at a scale step
+  function backingSize(size, stepIndex) {
+    const [cssWidth, cssHeight, dpr] = size;
     let k = dpr || 1;
     if (!opts.capture) {
       const px = cssWidth * cssHeight * k * k;
       if (px > MAX_PIXELS) k *= Math.sqrt(MAX_PIXELS / px);
-      k *= SCALE_STEPS[scaleStep];
+      k *= SCALE_STEPS[stepIndex];
     }
-    const w = Math.max(2, Math.round(cssWidth * k));
-    const h = Math.max(2, Math.round(cssHeight * k));
-    if (twin) {
-      twin.style.width = `${Math.round(cssWidth)}px`;
-      twin.style.height = `${Math.round(cssHeight)}px`;
-    }
-    if (w === W && h === H && !dirty) return;
+    return [Math.max(2, Math.round(cssWidth * k)), Math.max(2, Math.round(cssHeight * k))];
+  }
+
+  // sizes the backing store for the last size asked at the current step; true if that changed
+  // it (the canvas is cleared: the caller draws the frame before control returns to the browser)
+  function applySize() {
+    applied = lastSize;
+    const [w, h] = backingSize(applied, scaleStep);
+    if (w === W && h === H && !dirty) return false;
     W = w;
     H = h;
     canvas.width = W;
     canvas.height = H;
     dirty = true;
+    return true;
+  }
+
+  // Outside capture mode a new size is applied once no other has come for SETTLE_MS (a window
+  // drag sends one per frame, and each would reallocate every canvas): meanwhile the browser
+  // scales the current backing store to the new CSS size, then the frame on screen is redrawn.
+  function resize(cssWidth, cssHeight, dpr = 1) {
+    lastSize = [cssWidth, cssHeight, dpr];
+    if (twin) {
+      twin.style.width = `${Math.round(cssWidth)}px`;
+      twin.style.height = `${Math.round(cssHeight)}px`;
+    }
+    if (opts.capture || !lastState) {
+      applySize();
+      return;
+    }
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(settle, SETTLE_MS);
+  }
+  function settle() {
+    settleTimer = 0;
+    if (applySize() && lastState) render(lastState, lastT);
   }
 
   const stats = { ms: 0, sections: opts.profile ? {} : null };
@@ -2141,8 +2267,19 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     const t0 = performance.now();
     lapT = t0;
     if (!W || !H) resize(canvas.width || 1280, canvas.height || 720, 1);
-    if (dirty) buildSizeDependent();
     if (typeof t !== 'number') t = state.t || 0;
+    lastState = state;
+    lastT = t;
+    const restore = state.restore == null ? -1 : state.restore;
+    const covered = t >= BEATS.restoreSweep[1] || restore * W - FEATHER * W >= W;
+    // the final hold is the reference itself, a few ms a frame: back to the full resolution
+    if (covered && scaleStep > 0 && !opts.capture) {
+      scaleStep = 0;
+      slowReports = 0;
+      applySize();
+    }
+    holding = covered;
+    if (dirty) buildSizeDependent();
     setCamera(state);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -2150,8 +2287,6 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'low';
 
-    const restore = state.restore == null ? -1 : state.restore;
-    const covered = t >= BEATS.restoreSweep[1] || restore * W - FEATHER * W >= W;
     if (covered) {
       // the final composition is exactly the reference frame
       ctx.drawImage(refCanvas, 0, 0);
@@ -2169,7 +2304,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       lap('mosaic');
       if (scenePointsActive(state, t)) pointPass(state, t, false);
       lap('points');
-      drawVignette(state);
+      drawVignette(state, t);
       drawRefine(state);
       drawRestore(state);
       lap('post');
@@ -2179,15 +2314,43 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     stats.ms = performance.now() - t0;
   }
 
-  // main.js reports the playback frame rate about every 0.5 s
+  // Slow is judged against the display (as gl/engine.js): main.js reports every playback RAF
+  // interval (unclamped, ms) to frameTime(). Its refresh interval is a low percentile of the
+  // first ~1.5 s of playback (the black intro: a CPU that misses some vsyncs there still meets
+  // others), at most a 24 Hz frame. A window of frames is slow below ~28 fps, or on a display
+  // slower than ~42 Hz, over 1.5 refreshes: a 24-30 Hz display with headroom never degrades.
+  const intervals = [];
+  let measured = 0;
+  let refresh = 0;
+  let slowMs = 1000 / 28;
+  function frameTime(ms) {
+    if (opts.capture || refresh || !(ms > 0)) return;
+    intervals.push(ms);
+    measured += ms;
+    if (measured < 1500 || intervals.length < 10) return;
+    intervals.sort((a, b) => a - b);
+    refresh = Math.min(intervals[Math.floor(intervals.length * 0.1)], 1000 / 24);
+    slowMs = Math.max(1000 / 28, 1.5 * refresh);
+    intervals.length = 0;
+  }
+
+  // a step costs one slower frame (the per-size layers are rebuilt): not in the last, fastest
+  // part of a letter's flight or at its stamp, where a hitch shows most; it waits for the gap
+  // before the next letter
+  function nearStamp(t) {
+    for (const T of BEATS.impacts) if (t > T - 0.35 && t < T + 0.2) return true;
+    return false;
+  }
+
+  // main.js reports the playback frame rate about every 0.5 s (not judged during the final hold)
   function adapt(fps) {
-    if (opts.capture || !(fps > 0)) return;
-    if (fps < 28) slowReports++;
+    if (opts.capture || !refresh || holding || !(fps > 0)) return;
+    if (1000 / fps > slowMs) slowReports++;
     else slowReports = Math.max(0, slowReports - 1);
-    if (slowReports < 4 || scaleStep >= SCALE_STEPS.length - 1 || !lastSize) return;
+    if (slowReports < 4 || scaleStep >= SCALE_STEPS.length - 1 || !lastSize || nearStamp(lastT)) return;
     slowReports = 0;
     scaleStep++;
-    resize(lastSize[0], lastSize[1], lastSize[2]);
+    applySize();
   }
 
   function finish() {
@@ -2195,14 +2358,16 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   }
 
   function dispose() {
-    for (const c of [refCanvas, refMasked, vignetteCanvas, featherCanvas, bandCanvas, sheenCanvas, mosaicCanvas, ptsCanvas, blurCanvas, hazeSlots[0].canvas, hazeSlots[1].canvas]) {
+    clearTimeout(settleTimer);
+    lastState = null;
+    for (const c of [refCanvas, refMasked, vignetteBase, vignetteCanvas, featherCanvas, bandCanvas, sheenCanvas, mosaicCanvas, ptsCanvas, blurCanvas, hazeSlots[0].canvas, hazeSlots[1].canvas]) {
       if (c) c.width = c.height = 0;
     }
     if (sprites) {
       for (const s of sprites) for (const c of [...s.body, ...s.flash, ...s.rim]) c.width = c.height = 0;
     }
     sprites = null;
-    refCanvas = refMasked = vignetteCanvas = featherCanvas = bandCanvas = sheenCanvas = ptsCanvas = blurCanvas = null;
+    refCanvas = refMasked = vignetteBase = vignetteCanvas = featherCanvas = bandCanvas = sheenCanvas = ptsCanvas = blurCanvas = null;
     blurCtx = null;
     ptsImg = pts32 = ptsCtx = null;
     for (const sl of hazeSlots) {
@@ -2211,5 +2376,5 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     }
   }
 
-  return { tier: 'canvas', resize, render, finish, adapt, dispose, stats, capture: !!opts.capture };
+  return { tier: 'canvas', resize, render, finish, frameTime, adapt, dispose, stats, capture: !!opts.capture };
 }

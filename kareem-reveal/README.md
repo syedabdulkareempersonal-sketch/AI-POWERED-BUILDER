@@ -98,8 +98,9 @@ source/                      the reference frame, stored losslessly (input of th
   same colour group: exact-geometry copies (same depth below the outline, same outward normal)
   found by a search over translations, the R's bowl as a straight run of K's stem bent around the
   counter, and a depth/normal/height lookup for the rest. `letters-glass-aux.png` records which
-  letter owns each pixel and how much of it was rebuilt, so the stamped word is the reference's
-  word, and nothing changes in it when the final frame takes over;
+  letter owns each pixel and how much of it was rebuilt. Known limit: under the dense swirl outside
+  the person (mostly the lower half of the second E) the rebuilt glass is brighter than the
+  reference, so it darkens when the final frame takes over;
 * the person matte is split into the seven assembly stages (silhouette band, cap, face and
   glasses, beard and facial detail, hand, suit and shirt, surrounding particles);
 * every stage is sampled into particle targets (position, colour from the reference, rank within
@@ -119,19 +120,29 @@ seekable and deterministic: a frame at `t` is the same whether it is played, scr
 
 The engine starts at the best tier the device supports. Phones default to the lite tier, and WebGL
 that runs on a software rasteriser (SwiftShader, llvmpipe, Microsoft Basic Render Driver and the
-like) gets the canvas tier; `?tier=` overrides both. Before the loader lifts, the chosen tier draws
+like) gets the canvas tier; `?tier=` overrides both. Without `?tier=`, a WebGL tier is only accepted
+once a warm 640x360 frame of the assembly (read back, so the GPU has finished it) takes less than
+40 ms; otherwise the canvas tier takes over. This catches software rasterisers behind a masked
+renderer string (privacy modes). Before the loader lifts, the chosen tier draws
 one probe frame in each part of the sequence (letters in flight, swarm, assembly, final hold), so
 every shader program is compiled and linked up front. A tier that fails to start or to draw a
-probe hands over to the next one (full → lite → canvas).
+probe hands over to the next one (full → lite → canvas). A WebGL context that the browser drops
+and restores (a background tab on a phone, a GPU reset) is redrawn at once, also when paused or
+ended. Shader errors that the fallback recovers from reach the console only with `?debug`; they
+are always in `window.__kareem.errors`.
 
 During playback each tier lowers its own cost when frames are slow. On the WebGL tiers "slow" is
-measured against the display itself: its refresh interval is taken over the first 1.5 s of
-playback (the black intro), and only frames well over it count, so a 30 Hz display with headroom
-never degrades. The steps are glow particles, bloom levels, then a pixel ratio of 1 that stays in
+measured against the display itself: its refresh interval is the median of at least 1 s of frame
+intervals that show the display's own rate, idle ones (paused or ended, nothing drawn) or the black
+intro's, so a `?t=` deep link or a seek that starts playback mid-sequence still measures the
+display (nothing adapts until it is known). Only frames well over it count, so a 30 Hz display
+with headroom never degrades. The steps are glow particles, bloom levels, then a pixel ratio of 1 that stays in
 force across window resizes. Each step also halves how much glass a flying letter may shade per
 frame (its motion-blur samples), and three slow frames in a row during a letter's flight halve
-that budget at once. The canvas tier lowers its internal resolution instead. Capture mode never
-adapts: a captured frame does not depend on the machine.
+that budget at once. A moving letter keeps at least two motion-blur samples whatever the budget.
+The canvas tier lowers its internal resolution instead (there a window is slow under 28 fps, or
+over 1.5 refresh intervals on a display slower than about 42 Hz), and draws the final hold at full
+resolution again. Capture mode never adapts: a captured frame does not depend on the machine.
 
 ## Capture, video and QA
 

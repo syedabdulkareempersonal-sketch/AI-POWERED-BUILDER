@@ -134,6 +134,21 @@ export function cameraShake(t, out = {}) {
   return out;
 }
 
+/**
+ * How far the vignette spares letter i at time t (0..1). The sparing mask is the letters'
+ * landed footprint, so a letter in flight is darkened like the space it crosses (no fixed
+ * stencil of its landing shape on the moving glass); once stamped it is spared, eased in over
+ * the impact flash and the overshoot.
+ */
+export function vignetteSpare(i, t) {
+  return smooth(0, 0.3, t - BEATS.impacts[i]);
+}
+
+/** the x (reference px) between neighbouring letters' ink: the six letters own separate columns */
+export function letterColumns(letters) {
+  return letters.slice(1).map((L, i) => 0.5 * (letters[i].ink[2] + L.ink[0]));
+}
+
 // glints on the landed silhouette outline: full while the outline is the only part of the
 // figure that has formed (its landing window, stage 0), gone by the time the face has
 // landed (end of stage 2), so it never reads as a lasting stroke

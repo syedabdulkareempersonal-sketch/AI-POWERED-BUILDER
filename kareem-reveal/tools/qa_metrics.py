@@ -181,13 +181,23 @@ DETERMINISM_PSNR_MIN = 45.0  # dB between the first render of t and a re-render 
 # =====================================================================================
 # j. letter appearance: the letters' bodies are the reference's own glass
 # =====================================================================================
-# Measured per letter on reference-glass pixels only: assets/letters-glass-aux.png R == 0 (straight
-# from the reference) and G == letter * 40 (its own glass), inside its outline, away from the figure.
-# Calibration below: 960x540, the three tiers, after the reference-glass letters (Dec 16).
-GLASS_HOLD_TS = (WORD_HOLD_T, 8.0)  # (1) the word hold. Each letter is scored at the better of the two
-                             #   samples: the travelling word sheen (7.75-8.75 s) lies on the K at 8.2 s
-                             #   (K 18.2 dB there on the full tier, 29.3 dB at 8.0 s) and on the M at 8.4 s,
-                             #   while at 8.0 s it has not reached the word. A wrong glass is wrong in both.
+# Measured per letter, inside its outline, on two kinds of pixels (assets/letters-glass-aux.png, G ==
+# letter * 40: its own glass): reference glass, R == 0 (straight from the reference), away from the
+# figure, against the reference (1, 2); and rebuilt glass, the glass the figure hides in the reference,
+# against the asset itself (3). Calibration below: 960x540, the three tiers (Dec 16).
+GLASS_HOLD_TS = (WORD_HOLD_T, 8.0)  # (1) the word hold. Every letter must pass at both samples (a fault can
+                             #   show at one time only). The travelling word sheen (7.75-8.75 s) has not
+                             #   reached the word at 8.0 s and lies across the K (and the A's top left) at
+                             #   8.2 s: the full tier's K scores 18.2 dB there, 28.9 dB without the pixels the
+                             #   sheen lights, 29.3 dB at 8.0 s. So at 8.2 s those pixels are left out
+                             #   (GLASS_SHEEN_*); a sample with less than GLASS_MIN_AREA left is not scored
+GLASS_SHEEN_TWEEN = (-0.3, 1.3)    # the sheen as timeline.js and letters.js / engine2d.js draw it: wordSheen
+GLASS_SHEEN_RANGE = (-300, 3020)   #   runs -0.3 -> 1.3 over BEATS.wordSheen (gsap power2.inOut: a cubic); its
+GLASS_SHEEN_SLOPE = 0.42           #   centre line is x + 0.42 y = -300 + wordSheen * (2720 + 600) ref px
+GLASS_SHEEN_GUARD_PX = 96    # pixels within 96 ref px of that line are not scored: the light reaches 2.6 x 24
+                             #   = 62 ref px (engine2d.js cuts it there), the WebGL tiers' bloom further (8.2 s
+                             #   vs 8.0 s, full tier: mean |diff| 5.6-7.7/255 at 62-72 ref px, 4.5-6.0 at
+                             #   84-96, grain alone 3.5-3.8; lite 4.3-6.0, 3.6-4.4; canvas 0.1 beyond 62)
 GLASS_DIM_T = 20.5           # (2) the word dimmed for the particle phase (wordDim ~0.74, the restore sweep
 GLASS_RESTORED_T = 22.6      #   starts at 20.55 s) against the restored word (the sweep has resolved the
                              #   reference by 22.55 s)
@@ -202,13 +212,13 @@ GLASS_SPECK_MAX = 0.03       # ... but when more than 3 % of a letter's referenc
                              #   not the reference's glass and the check fails
 GLASS_MIN_AREA = 2000        # ref px^2 of measurable glass a letter needs. Smallest now: R 5.4k px at 960x540
                              #   (~44k ref px^2): the figure hides most of it
-GLASS_HOLD_PSNR_MIN = 24.0   # dB (RGB) per letter at the hold. full 27.76-29.27, lite 27.79-29.28, canvas
-                             #   35.08-36.31 (WebGL: trilinear glass + grain + bloom; the error is high-frequency,
+GLASS_HOLD_PSNR_MIN = 24.0   # dB (RGB) per letter and sample. full 27.76-29.27, lite 27.76-29.28, canvas
+                             #   35.07-36.47 (WebGL: trilinear glass + grain + bloom; the error is high-frequency,
                              #   bias < 1.5/255). Faults (`faults`, all tiers): flat colour 11.2-13.3, copy
                              #   shifted 1 % W 11.4-14.8, word x0.6 18.6-22.1; by hand: shifted 0.5 % W 13-16,
                              #   blurred 2 px 18-20, x0.8 23.4-27.8. The hold is deliberately not brightness
                              #   normalised: the word must look like the reference there
-GLASS_HOLD_SSIM_MIN = 0.80   # luma SSIM per letter at the hold. full / lite 0.894-0.927, canvas 0.971-0.989.
+GLASS_HOLD_SSIM_MIN = 0.80   # luma SSIM per letter and sample. full / lite 0.893-0.927, canvas 0.971-0.989.
                              #   Faults: flat 0.18-0.36, shifted 1 % W 0.14-0.45 (0.5 % W 0.20-0.57), blurred
                              #   0.53-0.64
 GLASS_RESTORE_SSIM_MIN = 0.75  # (2) luma SSIM of 20.5 s against 22.6 s after a per-letter gain fit in linear
@@ -219,6 +229,22 @@ GLASS_RESTORE_SSIM_MIN = 0.75  # (2) luma SSIM of 20.5 s against 22.6 s after a 
                              #   the earlier palette-gradient design 0.23-0.41. Not the SSIM structure term
                              #   alone: it is blind to a flat replacement (1.00) and passes the gradient design
                              #   on K A R (0.92-0.94)
+GLASS_REBUILT_MIN = 128      # (3) rebuilt glass at the hold samples: aux R >= 128 (mostly rebuilt: blends are in
+                             #   neither term), owned by the letter, GLASS_EDGE_PX inside its outline, every
+                             #   reference pixel under the frame pixel such. No person guard: the figure is not
+                             #   on screen at the hold, and it would empty the selection (E1 16.7k px -> 45).
+                             #   Without this term most of the R (86 %) and E1 (75 %) went unmeasured. Compared
+                             #   with the reference that has letters-glass pasted wherever a letter owns the
+                             #   pixel (resized like the reference), so it checks the engines against the asset;
+                             #   the asset's own rebuild is build_assets.py's to check
+GLASS_REBUILT_PSNR_MIN = 22.0  # dB (RGB) per letter and sample. The engines add a slow shimmer and glitter to
+                             #   rebuilt glass on purpose: full / lite 26.7-31.0, canvas 30.6-37.2. Faults on the
+                             #   rebuilt pixels only: R/B swapped 8.6-14.1 (c still passes: it scores max(R,G,B)),
+                             #   channels rotated 8.1-15.2, flat grey 9.2-12.3, shifted 1 % W 9.9-12.9, blurred
+                             #   2 px 18.3-21.3, x0.6 in linear light 19.3-21.4 (x1.4 passes: 22.0-23.5)
+GLASS_REBUILT_SSIM_MIN = 0.70  # luma SSIM, same pixels: full / lite 0.803-0.946, canvas 0.833-0.991. Faults:
+                             #   flat grey 0.13-0.23, shifted 1 % W 0.15-0.27, blurred 2 px 0.54-0.69 (an R/B
+                             #   swap keeps 0.71-0.98: the PSNR catches that)
 
 # =====================================================================================
 # k. playback frame time (real-time playback, not the capture API)
@@ -234,15 +260,29 @@ PLAY_QUICK_WINDOWS = ((0.0, 5.0), (10.4, 11.9), (15.0, 16.5), (20.6, 22.1), (23.
                              #   intro, the K A R stamps (the R is the largest letter in flight), the spread
                              #   swarm (slowest capture frames at 11.5 s), mid assembly, the restore sweep and
                              #   the hold. The interval at a seek and the one after it are not scored
-PLAY_DROP_FACTOR = 1.5       # a dropped frame = an interval longer than 1.5x the intro's median (spec)
-PLAY_DROP_BUDGET = 0.01      # hardware GPU: at most floor(1 %) of a phase's frames may drop (0 below 100
-                             #   frames: 1.7 s at 60 Hz). A software renderer (PLAY_SOFTWARE_RE on the WebGL
-                             #   renderer string, as caps.js) only reports: its numbers say nothing about GPUs
+PLAY_DROP_FACTOR = 1.5       # a dropped frame = an interval longer than 1.5x the intro's median (spec). It costs
+                             #   the viewer round(interval / median) - 1 refreshes: a 1 s freeze at 60 Hz is 59
+                             #   missed refreshes, not one dropped frame
+PLAY_DROP_BUDGET = 0.01      # full / lite on a hardware GPU: at most floor(1 %) of the refreshes a phase lasts
+                             #   (its wall time / the intro median, not its frame count, which a freeze shrinks)
+                             #   may be missed: 0 below 100 refreshes (1.7 s at 60 Hz), 4 in the 7.2 s assembly
+PLAY_FREEZE_FACTOR = 4.0     # ... and on every tier no single interval may be longer than max(4x the intro's
+PLAY_FREEZE_MS = 100.0       #   median, 100 ms), whatever the budget
+PLAY_CANVAS_FPS = 28         # the canvas tier draws with Canvas2D on the CPU and aims lower: engine2d.js adapt()
+                             #   lowers its resolution while playback stays below 28 fps (on a display slower
+                             #   than ~42 Hz: 1.5 refreshes). A canvas phase passes when its median interval is
+                             #   at most max(1000 / 28 ms, 1.5x the intro's median) and nothing freezes (above)
 PLAY_INTRO_MIN = 8           # intervals the intro needs for a usable median
 PLAY_SOFTWARE_RE = r'SwiftShader|llvmpipe|lavapipe|softpipe|Software|Basic Render|WARP'
+# Enforced: full / lite when the WebGL renderer is a GPU (not PLAY_SOFTWARE_RE, the detection of caps.js); canvas
+# with qa.cjs --cpu-reference, i.e. on a quiet machine that stands for the devices it serves (its frame times
+# depend on the CPU and its load, not on the WebGL renderer, so the software-renderer caveat says nothing about
+# it). Otherwise k only reports. An incomplete recording (a stalled clock, a phase without frames) always fails.
 # For scale only, SwiftShader without a GPU at 1920x1080, whole 30 s (Dec 16): canvas 30 s wall, intro 16.7 ms,
 # 404 / 1321 intervals over 25 ms; lite 118 s, intro 300 ms, particle phases 450-633 ms median; full 162 s,
-# intro 300 ms, particle phases 633-833 ms median. Every tier drops frames there; only a GPU run can pass.
+# intro 300 ms, particle phases 633-833 ms median. Every WebGL tier drops frames there; only a GPU run can pass.
+# Canvas in this shared 4-core sandbox, --quick (three runs): stamping, swarm and assembly 33.3 ms median (on
+# target), refine / restore 33-50 ms (its 1.5 s window leaves adapt() little time), worst interval 50-83 ms.
 
 LUMA_W = (0.2126, 0.7152, 0.0722)
 REF_W, REF_H = 2720, 1530
@@ -472,29 +512,39 @@ class Geometry:
             self._letter_masks = out
         return self._letter_masks
 
-    def glass_selection(self, assets_dir):
-        """check j: per letter, the frame pixels that show the reference's own glass (see GLASS_*), and
-        per-letter stats. meta.glass: glass pixel (x, y) = reference pixel (x0 + x, y0 + y); the aux map
-        is auxScale x smaller (R = rebuilt weight, 0 = reference; G = owning letter * 40)"""
-        if getattr(self, '_glass_sel', None) is None:
+    def glass_maps(self, assets_dir):
+        """the glass assets at reference size: (band slices, rebuilt weight, owner, glass, reference), uint8.
+        meta.glass: glass pixel (x, y) = reference pixel (x0 + x, y0 + y); the aux map is auxScale x smaller
+        (R = rebuilt weight, 0 = reference; G = owning letter * 40, 255 = none)"""
+        if getattr(self, '_glass_maps', None) is None:
             np = _np()
             from PIL import Image
-            from scipy import ndimage
             g = self.meta['glass']
             s = int(g.get('auxScale', 1))
             gx0, gy0, gw, gh = int(g['x0']), int(g['y0']), int(g['width']), int(g['height'])
             with Image.open(os.path.join(assets_dir, g['aux'])) as im:
                 aux = np.asarray(im.convert('RGB'))
             with Image.open(os.path.join(assets_dir, g['file'])) as im:
-                glass = np.asarray(im.convert('RGB'), dtype=np.int16)
+                glass = np.asarray(im.convert('RGB'))
             with Image.open(os.path.join(assets_dir, self.meta['reference']['file'])) as im:
-                ref = np.asarray(im.convert('RGB'), dtype=np.int16)
-            rh, rw = ref.shape[:2]
+                ref = np.asarray(im.convert('RGB'))
             band = (slice(gy0, gy0 + gh), slice(gx0, gx0 + gw))
             up = lambda c: np.repeat(np.repeat(aux[..., c], s, 0), s, 1)[:gh, :gw]
-            rebuilt, owner = up(0), up(1)
+            self._glass_maps = (band, up(0), up(1), glass, ref)
+        return self._glass_maps
+
+    def glass_selection(self, assets_dir):
+        """check j (1, 2): per letter, the frame pixels that show the reference's own glass (see GLASS_*), and
+        per-letter stats"""
+        if getattr(self, '_glass_sel', None) is None:
+            np = _np()
+            from PIL import Image
+            from scipy import ndimage
+            band, rebuilt, owner, glass, ref = self.glass_maps(assets_dir)
+            rh, rw = ref.shape[:2]
             # the swirl specks the builder inpainted: the asset is not the reference there
-            speck = ndimage.binary_dilation(np.abs(glass - ref[band]).max(-1) > GLASS_SPECK_DIFF, iterations=2)
+            diff = np.abs(glass.astype(np.int16) - ref[band].astype(np.int16)).max(-1)
+            speck = ndimage.binary_dilation(diff > GLASS_SPECK_DIFF, iterations=2)
             with Image.open(os.path.join(assets_dir, self.meta['personMask']['file'])) as im:
                 alpha = np.asarray(im.convert('L').resize((self.W, self.H), Image.BILINEAR), dtype=np.float32) / 255.0
             guard = disk_dilate(alpha > GLASS_PERSON_ALPHA, GLASS_PERSON_GUARD_PX * self.sx)
@@ -512,6 +562,29 @@ class Geometry:
                               'px': int(m.sum()), 'area': float(m.sum()) / (self.sx * self.sy)})
             self._glass_sel = (sels, stats)
         return self._glass_sel
+
+    def rebuilt_selection(self, assets_dir):
+        """check j (3): per letter, the frame pixels that show glass the reference hides (GLASS_REBUILT_MIN), and
+        what they must show: the reference with letters-glass pasted wherever a letter owns the pixel, resized
+        like ref8 (uint8)"""
+        if getattr(self, '_rebuilt_sel', None) is None:
+            np = _np()
+            from PIL import Image
+            band, rebuilt, owner, glass, ref = self.glass_maps(assets_dir)
+            want = ref.copy()
+            mine = owner != 255
+            want[band][mine] = glass[mine]
+            with Image.fromarray(want) as im:
+                exp8 = np.asarray(im.resize((self.W, self.H), Image.LANCZOS), dtype=np.uint8)
+            sels = []
+            for i, lm in enumerate(self.letter_masks()):
+                keep = np.zeros(ref.shape[:2], np.float32)
+                keep[band] = (rebuilt >= GLASS_REBUILT_MIN) & (owner == i * 40)
+                # a frame pixel counts only when every reference pixel under it is rebuilt glass
+                frac = np.asarray(Image.fromarray(keep).resize((self.W, self.H), Image.BOX), dtype=np.float32)
+                sels.append((frac >= 0.999) & disk_erode(lm, GLASS_EDGE_PX * self.sx))
+            self._rebuilt_sel = (sels, exp8)
+        return self._rebuilt_sel
 
 
 # =====================================================================================
@@ -1076,19 +1149,39 @@ class Evaluator:
         return result('i', name, ok, summary, '\n'.join(md), {'frames': rows})
 
     # ------------------------------------------------------------- j. letter appearance
+    def sheen_band(self, G, t):
+        """frame pixels within GLASS_SHEEN_GUARD_PX of the travelling word sheen at t, None while it is not running"""
+        np = self.np
+        t0, t1 = self.beats['wordSheen']
+        if not t0 <= t <= t1:
+            return None
+        p = (t - t0) / (t1 - t0)
+        e = 4 * p ** 3 if p < 0.5 else 1 - (2 - 2 * p) ** 3 / 2          # gsap power2.inOut
+        a, b = GLASS_SHEEN_TWEEN
+        x0, x1 = GLASS_SHEEN_RANGE
+        s = x0 + (x1 - x0) * (a + (b - a) * e)
+        y, x = np.mgrid[0:G.H, 0:G.W]
+        return np.abs((x + 0.5) / G.sx + GLASS_SHEEN_SLOPE * (y + 0.5) / G.sy - s) < GLASS_SHEEN_GUARD_PX
+
     def glass_eval(self, G, frames):
         """check j on {t: uint8 RGB frame} -> (pass, per-letter rows). Also used by the faults command."""
         np = self.np
         sels, stats = G.glass_selection(self.assets)
-        ref_y = luma(G.ref8.astype(np.float64))
-        hold = {t: ssim_map(luma(frames[t].astype(np.float64)), ref_y) for t in GLASS_HOLD_TS}
+        rsels, exp8 = G.rebuilt_selection(self.assets)
+        ref_y, exp_y = luma(G.ref8.astype(np.float64)), luma(exp8.astype(np.float64))
+        hold = {}
+        for t in GLASS_HOLD_TS:
+            fy = luma(frames[t].astype(np.float64))
+            band = self.sheen_band(G, t)
+            hold[t] = (ssim_map(fy, ref_y), ssim_map(fy, exp_y), np.ones((G.H, G.W), bool) if band is None else ~band)
         dim = srgb_to_linear(frames[GLASS_DIM_T].astype(np.float64) / 255.0)
         res8 = frames[GLASS_RESTORED_T]
         dim_l, res_l = luma(dim), luma(srgb_to_linear(res8.astype(np.float64) / 255.0))
         res_y = luma(res8.astype(np.float64))
+        area = lambda mm: float(mm.sum()) / (G.sx * G.sy)
         rows = []
-        for m, st in zip(sels, stats):
-            r = dict(st, hold=[], best=None, gain=None, restore=None, flags=[], ok=False)
+        for m, rm, st in zip(sels, rsels, stats):
+            r = dict(st, hold=[], rebuilt=[], rebuiltPx=int(rm.sum()), gain=None, restore=None, flags=[], ok=False)
             if st['speck'] > GLASS_SPECK_MAX:
                 r['flags'].append(f"letters-glass differs from the reference on {st['speck'] * 100:.1f} % of its reference glass")
             if st['area'] < GLASS_MIN_AREA:
@@ -1096,18 +1189,29 @@ class Evaluator:
             if r['flags']:
                 rows.append(r)
                 continue
+            # (1) and (3) at every hold sample, the sheen's pixels left out; a sample with too little glass
+            # left is not scored, but one must be (8.0 s: the sheen has not reached the word)
             for t in GLASS_HOLD_TS:
-                p, s = psnr(frames[t][m], G.ref8[m]), float(hold[t][m].mean())
-                r['hold'].append({'t': t, 'psnr': p, 'ssim': s, 'ok': p >= GLASS_HOLD_PSNR_MIN and s >= GLASS_HOLD_SSIM_MIN})
-            good = [h for h in r['hold'] if h['ok']]
-            r['best'] = max(good or r['hold'], key=lambda h: h['psnr'])
-            # brightness normalised: the gain that best maps the dimmed glass onto the restored one, in
+                smap, emap, keep = hold[t]
+                mm = m & keep
+                if area(mm) >= GLASS_MIN_AREA:
+                    p, s = psnr(frames[t][mm], G.ref8[mm]), float(smap[mm].mean())
+                    r['hold'].append({'t': t, 'px': int(mm.sum()), 'psnr': p, 'ssim': s,
+                                      'ok': p >= GLASS_HOLD_PSNR_MIN and s >= GLASS_HOLD_SSIM_MIN})
+                mm = rm & keep
+                if area(mm) >= GLASS_MIN_AREA:
+                    p, s = psnr(frames[t][mm], exp8[mm]), float(emap[mm].mean())
+                    r['rebuilt'].append({'t': t, 'px': int(mm.sum()), 'psnr': p, 'ssim': s,
+                                         'ok': p >= GLASS_REBUILT_PSNR_MIN and s >= GLASS_REBUILT_SSIM_MIN})
+            # (2) brightness normalised: the gain that best maps the dimmed glass onto the restored one, in
             # linear light (the engines dim the glass by a factor there), then SSIM on luma
             k = float((dim_l[m] * res_l[m]).sum() / max(float((dim_l[m] ** 2).sum()), 1e-12))
             r['gain'] = k
             r['restore'] = float(ssim_map(luma(linear_to_srgb(dim * k) * 255.0), res_y)[m].mean())
-            if not good:
-                r['flags'].append('hold')
+            if not r['hold'] or (area(rm) >= GLASS_MIN_AREA and not r['rebuilt']):
+                r['flags'].append('no hold sample clear of the sheen')
+            r['flags'] += [f"hold {h['t']} s" for h in r['hold'] if not h['ok']]
+            r['flags'] += [f"rebuilt glass {h['t']} s" for h in r['rebuilt'] if not h['ok']]
             if r['restore'] < GLASS_RESTORE_SSIM_MIN:
                 r['flags'].append('restore')
             r['ok'] = not r['flags']
@@ -1128,9 +1232,11 @@ class Evaluator:
             if f.shape[:2] != (G.H, G.W):
                 return result('j', name, False, f'frame at t={t} is {f.shape[1]}x{f.shape[0]}, expected {G.W}x{G.H}')
         ok, rows = self.glass_eval(G, frames)
-        # strips of the word band: what was measured at full strength, the rest dimmed
+        # strips of the word band: what each row is measured on at full strength, the rest dimmed
         sels, _ = G.glass_selection(self.assets)
-        measured = np.any(sels, axis=0)
+        rsels, exp8 = G.rebuilt_selection(self.assets)
+        ref_glass = np.any(sels, axis=0)
+        glass = ref_glass | np.any(rsels, axis=0)
         cap0, cap1 = self.meta.get('capHeight', [286, 1122])
         y0, y1 = max(0, int((cap0 - 40) * G.sy)), min(G.H, int(math.ceil((cap1 + 40) * G.sy)))
         gains = [r['gain'] for r in rows if r['gain']]
@@ -1141,8 +1247,14 @@ class Evaluator:
         dim = srgb_to_linear(frames[GLASS_DIM_T].astype(np.float64) / 255.0)
         fit8 = (linear_to_srgb(dim * kk[..., None]) * 255.0 + 0.5).astype(np.uint8)
         strips = []
-        for label, f in ((f't={WORD_HOLD_T}', frames[WORD_HOLD_T]), ('reference', G.ref8),
-                         (f't={GLASS_DIM_T} x per-letter gain', fit8), (f't={GLASS_RESTORED_T}', frames[GLASS_RESTORED_T])):
+        hold_strips = []
+        for t in sorted(GLASS_HOLD_TS):
+            band = self.sheen_band(G, t)
+            hold_strips.append((f't={t}' + ('' if band is None or not band.any() else ' (sheen band not scored)'),
+                                frames[t], glass if band is None else glass & ~band))
+        for label, f, measured in hold_strips + [
+                ('expected: the reference, hidden glass from letters-glass', exp8, glass),
+                (f't={GLASS_DIM_T} x per-letter gain', fit8, ref_glass), (f't={GLASS_RESTORED_T}', frames[GLASS_RESTORED_T], ref_glass)]:
             v = f.astype(np.float32)
             v[~measured] *= 0.35
             im = Image.fromarray(v[y0:y1].astype(np.uint8))
@@ -1150,30 +1262,39 @@ class Evaluator:
             strips.append(np.asarray(im))
         img = 'j_glass.png'
         save_png(np.concatenate(strips, 0), os.path.join(self.images_dir, img), max_w=960)
-        hold_txt = ' / '.join(f'{t} s' for t in GLASS_HOLD_TS)
-        md = [f'Per letter, on reference-glass pixels only (letters-glass-aux R == 0 and owned by the letter, '
-              f'{GLASS_EDGE_PX} ref px inside its outline, {GLASS_PERSON_GUARD_PX} ref px clear of the person matte, '
-              f'inpainted specks left out). (1) the word hold ({hold_txt}, the better sample counts: the travelling '
-              f'sheen covers one letter at a time) against the reference: PSNR >= {GLASS_HOLD_PSNR_MIN} dB and luma '
-              f'SSIM >= {GLASS_HOLD_SSIM_MIN}. (2) the dimmed word at {GLASS_DIM_T} s against the restored word at '
-              f'{GLASS_RESTORED_T} s after a per-letter gain fit in linear light: luma SSIM >= {GLASS_RESTORE_SSIM_MIN} '
-              '(a brightness change passes, a different glass does not).', '',
-              '| letter | px | specks | hold (t: PSNR dB / SSIM) | restore gain | restore SSIM | |',
-              '|---|---|---|---|---|---|---|']
+        hold_txt = ' and '.join(f'{t} s' for t in sorted(GLASS_HOLD_TS))
+        md = [f'Per letter, more than {GLASS_EDGE_PX} ref px inside its outline. (1) Reference glass (letters-glass-aux '
+              f'R == 0 and owned by the letter, {GLASS_PERSON_GUARD_PX} ref px clear of the person matte, inpainted specks '
+              f'left out) at the word hold against the reference: PSNR >= {GLASS_HOLD_PSNR_MIN} dB and luma SSIM >= '
+              f'{GLASS_HOLD_SSIM_MIN}. (3) Rebuilt glass (aux R >= {GLASS_REBUILT_MIN}, owned by the letter: what the figure '
+              f'hides in the reference) at the word hold against letters-glass pasted into the reference: PSNR >= '
+              f'{GLASS_REBUILT_PSNR_MIN} dB and luma SSIM >= {GLASS_REBUILT_SSIM_MIN}. Both at every hold sample '
+              f'({hold_txt}); pixels within {GLASS_SHEEN_GUARD_PX} ref px of the travelling sheen are left out. (2) The '
+              f'dimmed word at {GLASS_DIM_T} s against the restored word at {GLASS_RESTORED_T} s after a per-letter gain '
+              f'fit in linear light, on reference glass: luma SSIM >= {GLASS_RESTORE_SSIM_MIN} (a brightness change '
+              'passes, a different glass does not).', '',
+              '| letter | px reference / rebuilt | specks | hold, reference glass (t: PSNR dB / SSIM) | '
+              'hold, rebuilt glass (t: PSNR dB / SSIM) | restore gain | restore SSIM | |',
+              '|---|---|---|---|---|---|---|---|']
+        samples = lambda hs: '; '.join(f"{h['t']}: {fmt(h['psnr'], 2)} / {h['ssim']:.3f}" for h in hs) or 'n/a'
         for r in rows:
-            hs = '; '.join(('**' if h is r['best'] else '') + f"{h['t']}: {fmt(h['psnr'], 2)} / {h['ssim']:.3f}" +
-                           ('**' if h is r['best'] else '') for h in r['hold']) or 'n/a'
-            md.append(f"| {r['letter']} | {r['px']} | {r['speck'] * 100:.2f} % | {hs} | {fmt(r['gain'], 2)} | "
-                      f"{fmt(r['restore'])} | {'ok' if r['ok'] else '**' + '; '.join(r['flags']) + '**'} |")
-        md += ['', f'![glass]({self.img_rel(img)}) rows: the word hold, the reference, the dimmed word brought to the '
-                   f'restored brightness (per-letter gain), the restored word; unmeasured pixels darkened.']
-        scored = [r for r in rows if r['best']]
+            md.append(f"| {r['letter']} | {r['px']} / {r['rebuiltPx']} | {r['speck'] * 100:.2f} % | {samples(r['hold'])} | "
+                      f"{samples(r['rebuilt'])} | {fmt(r['gain'], 2)} | {fmt(r['restore'])} | "
+                      f"{'ok' if r['ok'] else '**' + '; '.join(r['flags']) + '**'} |")
+        md += ['', f'![glass]({self.img_rel(img)}) rows: the word hold samples, what they must show, the dimmed word '
+                   f'brought to the restored brightness (per-letter gain), the restored word; unmeasured pixels darkened.']
+
+        def worst(key, field):
+            return min(((h[field], r['letter'], h['t']) for r in rows for h in r[key]), default=None)
+
+        scored = [r for r in rows if r['hold']]
         if scored:
-            bp = min(scored, key=lambda r: r['best']['psnr'])
-            bs = min(scored, key=lambda r: r['best']['ssim'])
+            hp, hs, rp, rs = worst('hold', 'psnr'), worst('hold', 'ssim'), worst('rebuilt', 'psnr'), worst('rebuilt', 'ssim')
             br = min(scored, key=lambda r: r['restore'])
-            summary = (f"hold PSNR >= {fmt(bp['best']['psnr'], 2)} dB ({bp['letter']}), SSIM >= {bs['best']['ssim']:.3f} "
-                       f"({bs['letter']}); restore SSIM >= {br['restore']:.3f} ({br['letter']}) at gains "
+            summary = (f"hold PSNR >= {fmt(hp[0], 2)} dB ({hp[1]} {hp[2]} s), SSIM >= {hs[0]:.3f} ({hs[1]} {hs[2]} s); "
+                       + (f"rebuilt glass PSNR >= {fmt(rp[0], 2)} dB ({rp[1]} {rp[2]} s), SSIM >= {rs[0]:.3f} ({rs[1]} {rs[2]} s); "
+                          if rp else 'no rebuilt glass to measure; ')
+                       + f"restore SSIM >= {br['restore']:.3f} ({br['letter']}) at gains "
                        f"{min(r['gain'] for r in scored):.2f}-{max(r['gain'] for r in scored):.2f}")
         else:
             summary = 'no letter could be measured'
@@ -1200,6 +1321,12 @@ class Evaluator:
         phases = cfg.get('phases') or data.get('phases')
         windows = cfg.get('windows') or data.get('windows')
         stamps, times = data['stamps'], data['times']
+        done = bool(data.get('done'))
+        stopped = data.get('stopped')
+        if not done:
+            # a recording that ended early ends in frames whose clock stood still: they are not playback
+            last = max((j for j in range(1, len(times)) if times[j] != times[j - 1]), default=0)
+            stamps, times = stamps[:last + 1], times[:last + 1]
         # the interval ending at stamp j follows the frame drawn at stamp j - 1, whose sequence time the
         # recorder reads at stamp j (it runs before the page's own RAF callback)
         seeks = set(data.get('seeks') or [])
@@ -1213,71 +1340,104 @@ class Evaluator:
         renderer = info.get('renderer') or 'unknown'
         software = bool(info.get('software')) or bool(re.search(PLAY_SOFTWARE_RE, renderer, re.I))
         hardware = not software and renderer != 'unknown'
+        # the canvas tier's cost is Canvas2D on the CPU: judged on its own target, enforced on request
+        canvas = info.get('tier') == 'canvas'
+        enforced = bool(self.job.get('cpuReference')) if canvas else hardware
         if len(intro) < PLAY_INTRO_MIN:
-            return result('k', name, False, f'only {len(intro)} intro intervals recorded (need {PLAY_INTRO_MIN})',
-                          '', {'info': info, 'intervals': len(iv)})
+            return result('k', name, False, f'only {len(intro)} intro intervals recorded (need {PLAY_INTRO_MIN})'
+                          + (f'; {stopped}' if stopped else ''), '', {'info': info, 'intervals': len(iv)})
         ref = float(np.median(intro))
         thr = PLAY_DROP_FACTOR * ref
+        cap = max(PLAY_FREEZE_FACTOR * ref, PLAY_FREEZE_MS)
+        slow = max(1000.0 / PLAY_CANVAS_FPS, PLAY_DROP_FACTOR * ref)
         rows = []
         for n, a, b in phases:
             d = np.array([x for t, x in iv if a <= t < b], dtype=np.float64)
             if not d.size:
-                rows.append(dict(phase=n, start=a, end=b, frames=0, median=None, p95=None, max=None, dropped=0, budget=0, ok=False))
+                rows.append(dict(phase=n, start=a, end=b, frames=0, refreshes=0, median=None, p95=None, max=None,
+                                 dropped=0, missed=0, budget=0, ok=False))
                 continue
-            dropped = int((d > thr).sum())
-            budget = int(math.floor(PLAY_DROP_BUDGET * d.size))
-            rows.append(dict(phase=n, start=a, end=b, frames=int(d.size), median=float(np.median(d)),
-                             p95=float(np.percentile(d, 95)), max=float(d.max()), dropped=dropped, budget=budget,
-                             ok=dropped <= budget))
-        complete = bool(data.get('done')) and all(r['frames'] for r in rows)
+            drop = d[d > thr]
+            missed = int((np.floor(drop / ref + 0.5) - 1).sum())   # refreshes the viewer saw no new frame on
+            refreshes = float(d.sum()) / ref
+            budget = int(math.floor(PLAY_DROP_BUDGET * refreshes))
+            med, mx = float(np.median(d)), float(d.max())
+            rows.append(dict(phase=n, start=a, end=b, frames=int(d.size), refreshes=int(round(refreshes)), median=med,
+                             p95=float(np.percentile(d, 95)), max=mx, dropped=int(drop.size), missed=missed, budget=budget,
+                             ok=mx <= cap and (med <= slow if canvas else missed <= budget)))
+        complete = done and all(r['frames'] for r in rows)
         warnings = []
-        if hardware:
-            ok = complete and all(r['ok'] for r in rows)
+        if not complete:
+            ok = False
+            warnings.append(f"the recording is incomplete: {stopped or 'a phase has no frames'}")
+        elif enforced:
+            ok = all(r['ok'] for r in rows)
         else:
             ok = True
+        over = [r['phase'] for r in rows if r['frames'] and not r['ok']]
+        if not enforced and canvas:
+            warnings.append('informational only: the canvas tier draws with Canvas2D on the CPU, so these frame times '
+                            "measure this machine's CPU and its load" + (f" ({', '.join(over)} over the tier's target)" if over else '')
+                            + '; run with --cpu-reference on a quiet machine that stands for the devices it serves to enforce them')
+        elif not enforced:
             warnings.append(f'informational only: WebGL renderer "{renderer}" is a software rasteriser (or none), so these '
                             'frame times say nothing about a real GPU; run with --gpu on a machine with a GPU')
             if info.get('gpu'):
                 warnings.append('--gpu was given but Chromium still renders on a software rasteriser: check the GPU '
                                 'flags (--browser-arg, e.g. --use-angle=gl-egl) or use --headed')
-        if not complete:
-            warnings.append(f"the recording is incomplete: {data.get('stopped') or 'a phase has no frames'}")
         img = 'k_frame_times.png'
         if iv:
             top = max(max(d for _, d in iv), thr) * 1.15
             win = [next((k for k, (a, b) in enumerate(windows) if a - 1e-9 <= t < b), -1) for t, _ in iv]
             plot_series(os.path.join(self.images_dir, img), [t for t, _ in iv], {'RAF interval (ms)': [d for _, d in iv]},
-                        impacts=[p[1] for p in phases[1:]], hlines=[(thr, 'drop')], ylim=(0.0, top),
-                        title=f'k. frame intervals by sequence time ({info.get("tier")}, {renderer[:60]})',
+                        impacts=[p[1] for p in phases[1:]], hlines=[(thr, 'drop'), (cap, 'freeze')] + ([(slow, 'canvas')] if canvas else []),
+                        ylim=(0.0, top), title=f'k. frame intervals by sequence time ({info.get("tier")}, {renderer[:60]})',
                         breaks=[k for k in range(1, len(win)) if win[k] != win[k - 1]])
         mode = 'all 30 s' if len(windows) == 1 else 'windows ' + ', '.join(f'{a}-{b} s' for a, b in windows)
+        how = ('canvas tier: Canvas2D on the CPU, ' + ('enforced (--cpu-reference)' if enforced else 'informational')) if canvas \
+            else ('hardware: budget enforced' if hardware else 'software: informational')
+        rule = (f"a canvas phase passes when its median interval is <= {slow:.1f} ms (max(1000 / {PLAY_CANVAS_FPS}, "
+                f"{PLAY_DROP_FACTOR} x the intro): the frame rate engine2d.js adapts its resolution to)" if canvas else
+                f"a phase may miss {PLAY_DROP_BUDGET * 100:.0f} % of the refreshes it lasts (rounded down)")
         md = [f"Real-time playback of `{info.get('url', 'index.html')}` (no capture API) at "
               f"{info.get('viewport', '?')} css px, DPR {info.get('dpr', '?')}, played {mode}. Renderer: {renderer} "
-              f"({'hardware: budget enforced' if hardware else 'software: informational'}). Wall time "
-              f"{fmt(info.get('wallSec'), 1)} s for {fmt(info.get('sequenceSec'), 2)} s of sequence "
-              '(main.js advances at most 0.1 s per frame, so slow frames play in slow motion).', '',
+              f"({how}). Wall time {fmt(info.get('wallSec'), 1)} s for {fmt(info.get('sequenceSec'), 2)} s of sequence "
+              '(main.js advances at most 0.1 s per frame, so slow frames play in slow motion).'
+              + ('' if complete else f" **Incomplete: {stopped or 'a phase has no frames'}.**"), '',
               f'Intro median interval {ref:.2f} ms ({1000 / ref:.1f} fps); a dropped frame is an interval > '
-              f'{PLAY_DROP_FACTOR} x that = {thr:.2f} ms. Budget on a hardware GPU: {PLAY_DROP_BUDGET * 100:.0f} % of a '
-              "phase's frames (rounded down).", '',
-              '| phase | sequence s | frames | median ms | p95 ms | max ms | dropped | budget | |',
-              '|---|---|---|---|---|---|---|---|---|']
+              f'{PLAY_DROP_FACTOR} x that = {thr:.2f} ms, and it misses round(interval / {ref:.2f}) - 1 refreshes. Rule: '
+              f'{rule}, and no interval may exceed {cap:.0f} ms (a freeze).', '',
+              '| phase | sequence s | frames | refreshes | median ms | p95 ms | max ms | dropped | missed | budget | |',
+              '|---|---|---|---|---|---|---|---|---|---|---|']
         for r in rows:
-            st = ('ok' if r['ok'] else '**over budget**' if r['frames'] else '**no frames**') if hardware else 'info'
-            md.append(f"| {r['phase']} | {r['start']:.2f}-{r['end']:.2f} | {r['frames']} | {fmt(r['median'], 1)} | "
-                      f"{fmt(r['p95'], 1)} | {fmt(r['max'], 1)} | {r['dropped']} | {r['budget']} | {st} |")
+            if not r['frames']:
+                st = '**no frames**'
+            elif r['ok']:
+                st = 'ok' if enforced else 'info'
+            else:
+                why = 'freeze' if r['max'] > cap else 'slow' if canvas else 'over budget'
+                st = f'**{why}**' if enforced else f'info ({why})'
+            md.append(f"| {r['phase']} | {r['start']:.2f}-{r['end']:.2f} | {r['frames']} | {r['refreshes']} | {fmt(r['median'], 1)} | "
+                      f"{fmt(r['p95'], 1)} | {fmt(r['max'], 1)} | {r['dropped']} | {r['missed']} | "
+                      f"{'-' if canvas else r['budget']} | {st} |")
         if iv:
-            md += ['', f'![frame times]({self.img_rel(img)}) red verticals: phase boundaries, yellow: drop threshold.']
+            md += ['', f'![frame times]({self.img_rel(img)}) red verticals: phase boundaries, yellow: drop / freeze'
+                       f"{' / canvas target' if canvas else ''} thresholds."]
         worst = max((r for r in rows if r['frames']), key=lambda r: r['median'])
-        drops = sum(r['dropped'] for r in rows)
-        frames_n = sum(r['frames'] for r in rows)
-        summary = (f"{'' if hardware else 'informational (software renderer): '}{drops}/{frames_n} frames dropped "
-                   f"(> {thr:.1f} ms); intro {ref:.1f} ms, slowest phase {worst['phase']} median {worst['median']:.1f} ms, "
-                   f"p95 {worst['p95']:.1f} ms")
-        over = [r['phase'] for r in rows if r['frames'] and not r['ok']]
-        if hardware and over:
-            summary += f"; over budget: {', '.join(over)}"
+        longest = max((r for r in rows if r['frames']), key=lambda r: r['max'])
+        summary = (f"{sum(r['missed'] for r in rows)} missed refreshes in {sum(r['dropped'] for r in rows)} dropped frames "
+                   f"(> {thr:.1f} ms) over {sum(r['refreshes'] for r in rows)} refreshes; worst interval {longest['max']:.1f} ms "
+                   f"({longest['phase']}); intro {ref:.1f} ms, slowest phase {worst['phase']} median {worst['median']:.1f} ms"
+                   + (f' (canvas target <= {slow:.1f} ms)' if canvas else f", p95 {worst['p95']:.1f} ms"))
+        if enforced and over:
+            summary += f"; {'too slow or frozen' if canvas else 'over budget'}: {', '.join(over)}"
+        if not enforced:
+            summary = f"informational ({'CPU Canvas2D on this machine' if canvas else 'software renderer'}): {summary}"
+        if not complete:
+            summary = f"incomplete: {stopped or 'a phase has no frames'}; {summary}"
         return result('k', name, ok, summary, '\n'.join(md),
-                      {'info': info, 'hardware': hardware, 'intro_ms': ref, 'drop_ms': thr, 'phases': rows,
+                      {'info': info, 'hardware': hardware, 'enforced': enforced, 'intro_ms': ref, 'drop_ms': thr,
+                       'freeze_ms': cap, 'canvas_target_ms': slow if canvas else None, 'phases': rows,
                        'complete': complete, 'intervals': [[t, d] for t, d in iv]},
                       [self.img_rel(img)] if iv else [], warnings)
 
@@ -1431,9 +1591,11 @@ def log(*a):
 
 
 def run_faults(job):
-    """Check j against the job's own frames with the letters (their outline + glow) replaced: proof that
-    it fails on a wrong glass, and that a pure brightness change of the dimmed word still passes."""
+    """Check j against the job's own frames with the letters (their outline + glow), or only their rebuilt
+    glass, replaced: proof that it fails on a wrong glass, also at one hold sample only, and that a pure
+    brightness change of the dimmed word still passes."""
     np = _np()
+    from PIL import Image
     from scipy import ndimage
     ev = Evaluator(job)
     G = ev.geo(ev.qa_size)
@@ -1445,6 +1607,13 @@ def run_faults(job):
         base[t] = load8(p)
     sels, _ = G.glass_selection(ev.assets)
     region = [disk_dilate(lm, 4 * G.sx) for lm in G.letter_masks()]
+    # each letter's rebuilt glass (aux R > 0, its own, most of the frame pixel) inside that region
+    band, rebuilt, owner, _, ref = G.glass_maps(ev.assets)
+    rebuilt_region = []
+    for i, reg in enumerate(region):
+        keep = np.zeros(ref.shape[:2], np.float32)
+        keep[band] = (rebuilt > 0) & (owner == i * 40)
+        rebuilt_region.append(reg & (np.asarray(Image.fromarray(keep).resize((G.W, G.H), Image.BOX)) > 0.5))
     shift = max(1, int(round(0.01 * G.W)))
 
     def gain(k):
@@ -1462,6 +1631,7 @@ def run_faults(job):
         return o
 
     hold, dim = tuple(GLASS_HOLD_TS), (GLASS_DIM_T,)
+    early, late = sorted(GLASS_HOLD_TS)
     faults = [
         ('none', (), None, True),
         ('dimmed word x0.6 (brightness only)', dim, gain(0.6), True),
@@ -1469,6 +1639,12 @@ def run_faults(job):
         ('word x0.6 at the hold', hold, gain(0.6), False),
         ('flat colour at the hold', hold, flat, False),
         (f'copy shifted {shift} px (1 % W) at the hold', hold, lambda i, f: np.roll(f, shift, axis=1), False),
+        (f'flat colour at {early} s only', (early,), flat, False),
+        (f'flat colour at {late} s only (the sheen on the K)', (late,), flat, False),
+        (f'word +70/255 at {late} s only (a sheen or compositing fault)', (late,),
+         lambda i, f: np.clip(f.astype(np.int16) + 70, 0, 255).astype(np.uint8), False),
+        ('rebuilt glass only, R/B swapped, at the hold', hold, lambda i, f: f[..., ::-1], False, rebuilt_region),
+        ('rebuilt glass only, flat grey, at the hold', hold, lambda i, f: np.full_like(f, 128), False, rebuilt_region),
         ('flat colour on the dimmed word', dim, flat, False),
         (f'copy shifted {shift} px (1 % W) on the dimmed word', dim, lambda i, f: np.roll(f, shift, axis=1), False),
         ('mirrored glass on the dimmed word', dim, mirrored, False),
@@ -1476,25 +1652,29 @@ def run_faults(job):
          lambda i, f: np.clip(ndimage.gaussian_filter(f.astype(np.float32), (2, 2, 0)) + 0.5, 0, 255).astype(np.uint8), False),
     ]
     rng = lambda v, d: f'{min(v):.{d}f}-{max(v):.{d}f}' if v else 'n/a'
+    worst = lambda hs, k: min(h[k] for h in hs)              # a letter's worst sample
     rows = []
-    print('| fault | hold PSNR dB | hold SSIM | restore SSIM | failing letters | j | expected |')
-    print('|---|---|---|---|---|---|---|')
-    for label, where, fn, expect in faults:
+    print('| fault | hold PSNR dB | hold SSIM | rebuilt PSNR dB | rebuilt SSIM | restore SSIM | failing letters | j | expected |')
+    print('|---|---|---|---|---|---|---|---|---|')
+    for label, where, fn, expect, *regions in faults:
+        regions = regions[0] if regions else region
         fr = dict(base)
         for t in where:
             o = base[t].copy()
-            for i, reg in enumerate(region):
+            for i, reg in enumerate(regions):
                 o[reg] = fn(i, base[t])[reg]
             fr[t] = o
         ok, letters = ev.glass_eval(G, fr)
-        sc = [r for r in letters if r['best']]
+        sc = [r for r in letters if r['hold']]
+        rb = [r for r in letters if r['rebuilt']]
         row = {'fault': label, 'frames': list(where), 'pass': ok, 'expected': expect,
-               'holdPsnr': [r['best']['psnr'] for r in sc], 'holdSsim': [r['best']['ssim'] for r in sc],
+               'holdPsnr': [worst(r['hold'], 'psnr') for r in sc], 'holdSsim': [worst(r['hold'], 'ssim') for r in sc],
+               'rebuiltPsnr': [worst(r['rebuilt'], 'psnr') for r in rb], 'rebuiltSsim': [worst(r['rebuilt'], 'ssim') for r in rb],
                'restoreSsim': [r['restore'] for r in sc], 'failing': [r['letter'] for r in letters if not r['ok']]}
         rows.append(row)
-        print(f"| {label} | {rng(row['holdPsnr'], 2)} | {rng(row['holdSsim'], 3)} | {rng(row['restoreSsim'], 3)} | "
-              f"{', '.join(row['failing']) or '-'} | {'PASS' if ok else 'FAIL'} | {'PASS' if expect else 'FAIL'}"
-              f"{'' if ok == expect else ' **unexpected**'} |", flush=True)
+        print(f"| {label} | {rng(row['holdPsnr'], 2)} | {rng(row['holdSsim'], 3)} | {rng(row['rebuiltPsnr'], 2)} | "
+              f"{rng(row['rebuiltSsim'], 3)} | {rng(row['restoreSsim'], 3)} | {', '.join(row['failing']) or '-'} | "
+              f"{'PASS' if ok else 'FAIL'} | {'PASS' if expect else 'FAIL'}{'' if ok == expect else ' **unexpected**'} |", flush=True)
     return rows
 
 

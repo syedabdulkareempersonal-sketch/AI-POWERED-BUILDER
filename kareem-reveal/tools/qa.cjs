@@ -4,7 +4,7 @@
  *
  *   node tools/qa.cjs --tier full [--quick] [--out tools/qa-report] [--checks abcdefghijk]
  *        [--url <page url> | --page <file.html>] [--query "..."] [--qa-size 960x540]
- *        [--final-size 1920x1080] [--reuse-frames] [--gpu] [--play-size 1920x1080]
+ *        [--final-size 1920x1080] [--reuse-frames] [--gpu] [--play-size 1920x1080] [--cpu-reference]
  *
  * Renders the frames the checks need through the deterministic capture API
  * (capture.cjs / openSession), plays the page in real time for check k, then hands
@@ -23,10 +23,12 @@
  *   g  portrait     19.7 s mosaic correlates with the reference inside the person mask, face at 16.4 s
  *   h  stage order  silhouette < cap < face < beard < hand < suit landing order
  *   i  determinism  re-rendering a time after others gives the same image (pure render(state, t))
- *   j  glass        the letters are the reference's own glass: at the word hold (PSNR, SSIM vs the
- *                   reference) and across the restore beat (20.5 s vs 22.6 s, brightness normalised)
- *   k  frame time   real-time playback (no capture API): RAF intervals per phase, dropped frames;
- *                   enforced on a hardware GPU, informational on a software renderer
+ *   j  glass        the letters are the reference's own glass: at the word hold, 8.0 and 8.2 s (PSNR,
+ *                   SSIM vs the reference; the glass rebuilt where the figure hides it vs letters-glass)
+ *                   and across the restore beat (20.5 s vs 22.6 s, brightness normalised)
+ *   k  frame time   real-time playback (no capture API): RAF intervals per phase, missed refreshes,
+ *                   freezes; enforced for full / lite on a hardware GPU and for canvas with
+ *                   --cpu-reference, informational otherwise; a playback that does not finish fails
  * Every sampling time and threshold of b-k is a named, documented constant at the top of
  * tools/qa_metrics.py.
  *
@@ -38,7 +40,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { openSession, loadConfig, parseArgs, pngInfo, fmtSec, ROOT, DEFAULTS, BROWSER_ARGS } = require('./capture.cjs');
+const { openSession, loadConfig, parseArgs, pngInfo, withTimeout, fmtSec, ROOT, DEFAULTS, BROWSER_ARGS } = require('./capture.cjs');
 const { start: startServer } = require('./serve.cjs');
 
 const DEFAULT_PY = '/tmp/claude-0/s/939854265010/scratchpad/venv/bin/python';
@@ -50,7 +52,14 @@ const PLAY_SIZE = [1920, 1080]; //   check k: frame time is not resolution indep
 const MAX_CONSECUTIVE_FAILURES = 3; // stop a session after this many frames in a row could not be rendered
 const PLAY_TIMEOUT_SEC = 1200; //    stop a playback that has not finished after this long (SwiftShader 1080p
 //                                   full tier: up to ~0.9 s a frame, at most 0.1 s of sequence each: 2.7 min)
-const PLAY_STALL_SEC = 120; //       ... or whose sequence clock has not moved for this long
+const PLAY_STALL_SEC = 120; //       ... or whose sequence clock has not moved for this long (or whose page
+//                                   has not answered a poll for this long: a blocked main thread)
+const PLAY_EVAL_SEC = 30; //         reading the page state and the recording
+
+// console messages that are expected noise, and the WebGL errors Chrome reports as warnings: the
+// classification openSession (capture.cjs) applies to capture sessions, applied to the playback too
+const BENIGN_WARNINGS = [/GPU stall due to ReadPixels/i, /loseContext: context lost/i];
+const GL_ERROR_RE = /GL_INVALID_|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL|WebGL: INVALID_/;
 
 // --gpu: hardware WebGL on machines that have a GPU (headless Chromium renders WebGL with SwiftShader
 // otherwise): ANGLE's native backend for the platform. No --enable-features here: Playwright passes its
@@ -76,6 +85,8 @@ const HELP = `usage: node tools/qa.cjs [options]
   --play-size <WxH>     viewport for the real-time playback of k  (default ${PLAY_SIZE.join('x')})
   --play-dpr <n>        device pixel ratio for that playback      (default 1)
   --gpu                 launch Chromium with hardware WebGL flags (machines with a GPU; every session)
+  --cpu-reference       enforce check k on the canvas tier: this machine, run quiet, stands for the
+                        CPUs the Canvas2D fallback is meant for (otherwise its frame times only report)
   --url <url>           test an already served page
   --page <file.html>    serve this html file under /__page/ next to the project (test pages)
   --query <qs>          extra query string for the page
@@ -101,6 +112,7 @@ const SPEC = {
   'play-size': 'str',
   'play-dpr': 'num',
   gpu: 'bool',
+  'cpu-reference': 'bool',
   url: 'str',
   page: 'str',
   query: 'str',
@@ -259,17 +271,30 @@ function playbackRecorder(windows) {
 
 // Opens the page the way a viewer does (no ?capture: it plays by itself once loaded) and records every
 // RAF interval until the last window ends. Returns the recording for qa_metrics.py check_k plus the
-// errors seen meanwhile (they count for check a too).
+// errors and warnings seen meanwhile (they count for check a too).
 async function runPlayback({ tier, a, windows, W, H, dpr, browserArgs }) {
   const problems = { errors: [], warnings: [], gl: [] };
-  const addError = (message) => {
-    const hit = problems.errors.find((e) => e.message === message);
+  // de-duplicated with a count (one warning per frame), as openSession does; true for a new message
+  const add = (kind, message) => {
+    const hit = problems[kind].find((e) => e.message === message);
     if (hit) hit.count++;
-    else problems.errors.push({ message, count: 1 });
+    else problems[kind].push({ message, count: 1 });
+    return !hit;
   };
+  const addError = (message) => add('errors', message);
   const data = { ok: false, error: null, stopped: null, info: {}, stamps: [], times: [], seeks: [], done: false, problems };
   let server = null;
   let browser = null;
+  const readyMs = (a['ready-timeout'] || DEFAULTS.readyTimeout) * 1000;
+  // Every call into the page below has its own time limit. This one covers the rest (launch, context) and
+  // a browser that stops answering altogether: closing it rejects whatever call is pending, so a hung page
+  // ends in a failed check k instead of a harness that never returns.
+  const watchMs = 3 * readyMs + (120 + 2 * PLAY_EVAL_SEC + PLAY_TIMEOUT_SEC + PLAY_STALL_SEC + 60) * 1000;
+  let hung = null;
+  const watchdog = setTimeout(() => {
+    hung = `no result after ${fmtSec(watchMs / 1000)}: the browser stopped responding`;
+    if (browser) browser.close().catch(() => {});
+  }, watchMs);
   try {
     let base = a.url;
     if (!base) {
@@ -296,27 +321,40 @@ async function runPlayback({ tier, a, windows, W, H, dpr, browserArgs }) {
     });
     const page = await context.newPage();
     page.on('console', (m) => {
-      if (a.verbose) log(`  [page ${m.type()}] ${m.text()}`);
-      if (m.type() === 'error') addError(`[playback console.error] ${m.text()}`);
+      const type = m.type();
+      const text = m.text();
+      if (a.verbose) log(`  [page ${type}] ${text}`);
+      if (type === 'error') addError(`[playback console.error] ${text}`);
+      else if (type === 'warning') {
+        // only playback runs the adaptive quality, DPR cap and resize code: its WebGL errors surface here
+        if (BENIGN_WARNINGS.some((re) => re.test(text))) return;
+        if (GL_ERROR_RE.test(text)) {
+          if (add('gl', `[playback] ${text}`) && a['strict-gl']) addError(`[playback webgl] ${text}`);
+        } else add('warnings', `[playback] ${text}`);
+      }
     });
     page.on('pageerror', (e) => addError(`[playback pageerror] ${(e && (e.stack || e.message)) || e}`));
     page.on('crash', () => addError('[playback crash] the page crashed'));
     page.on('requestfailed', (req) => {
       const why = (req.failure() && req.failure().errorText) || 'failed';
-      if (!/ERR_ABORTED/.test(why)) addError(`[playback request failed] ${req.url()} (${why})`);
+      if (/ERR_ABORTED/.test(why)) add('warnings', `[playback] request aborted: ${req.url()}`);
+      else addError(`[playback request failed] ${req.url()} (${why})`);
     });
     page.on('response', (res) => {
       if (res.status() >= 400 && !/\/favicon\.ico$/.test(res.url())) addError(`[playback http ${res.status()}] ${res.url()}`);
     });
     await page.addInitScript(playbackRecorder, windows);
     log(`[qa:play] ${url}  (viewport ${W}x${H}, dpr ${dpr}${a.gpu ? ', --gpu' : ''})`);
-    const readyMs = (a['ready-timeout'] || DEFAULTS.readyTimeout) * 1000;
     await page.goto(url, { waitUntil: 'load', timeout: readyMs });
+    // ready exists as soon as main.js runs; it settles when the boot has finished (or failed)
     await page.waitForFunction(() => !!(window.__kareem && window.__kareem.ready), null, { timeout: readyMs, polling: 100 });
-    const rejected = await page.evaluate(() =>
-      Promise.resolve(window.__kareem.ready).then(() => null, (e) => String((e && (e.stack || e.message)) || e)));
+    const rejected = await withTimeout(
+      page.evaluate(() => Promise.resolve(window.__kareem.ready).then(() => null, (e) => String((e && (e.stack || e.message)) || e))),
+      readyMs,
+      'window.__kareem.ready',
+    );
     if (rejected) throw new Error(`window.__kareem.ready rejected: ${rejected}`);
-    const info = await page.evaluate(() => {
+    const info = await withTimeout(page.evaluate(() => {
       const k = window.__kareem;
       const c = document.getElementById('scene');
       const caps = k.caps || {};
@@ -329,7 +367,7 @@ async function runPlayback({ tier, a, windows, W, H, dpr, browserArgs }) {
         userAgent: navigator.userAgent,
         errors: Array.isArray(k.errors) ? k.errors.map(String) : [],
       };
-    });
+    }), PLAY_EVAL_SEC * 1000, 'reading the page state');
     data.info = { ...info, url, viewport: `${W}x${H}`, gpu: !!a.gpu, headed: !!a.headed };
     delete data.info.errors;
     for (const e of info.errors) addError(`[playback __kareem.errors] ${e}`);
@@ -341,7 +379,12 @@ async function runPlayback({ tier, a, windows, W, H, dpr, browserArgs }) {
     let logged = 0;
     for (;;) {
       await new Promise((r) => setTimeout(r, 250));
-      const s = await page.evaluate(() => ({ t: Number(window.__kareem.time), done: window.__kareemPlayback.done, n: window.__kareemPlayback.stamps.length }));
+      // a page whose main thread is blocked never answers: that is a stall too, and the recording is lost
+      const s = await withTimeout(
+        page.evaluate(() => ({ t: Number(window.__kareem.time), done: window.__kareemPlayback.done, n: window.__kareemPlayback.stamps.length })),
+        PLAY_STALL_SEC * 1000,
+        `the page stopped responding at t=${lastT === null ? '?' : lastT.toFixed(2)} s`,
+      );
       if (s.done) break;
       if (s.t !== lastT) {
         lastT = s.t;
@@ -362,20 +405,21 @@ async function runPlayback({ tier, a, windows, W, H, dpr, browserArgs }) {
       }
     }
     if (data.stopped) addError(`[playback] ${data.stopped}`);
-    const rec = await page.evaluate(() => {
+    const rec = await withTimeout(page.evaluate(() => {
       const r = window.__kareemPlayback;
       return { stamps: r.stamps, times: r.times, seeks: r.seeks, done: r.done, errors: (window.__kareem.errors || []).map(String) };
-    });
+    }), PLAY_EVAL_SEC * 1000, 'reading the recording');
     for (const e of rec.errors.slice(info.errors.length)) addError(`[playback __kareem.errors] ${e}`);
     delete rec.errors;
     Object.assign(data, rec, { ok: true });
     log(`[qa:play] ${rec.stamps.length} frames in ${fmtSec((Date.now() - t0) / 1000)}${data.stopped ? `; ${data.stopped}` : ''}`);
   } catch (e) {
-    data.error = String((e && e.message) || e).split('\n')[0];
+    data.error = hung || String((e && e.message) || e).split('\n')[0];
     addError(`[playback] ${data.error}`);
     log(`[qa:play] failed: ${data.error}`);
   } finally {
-    if (browser) await browser.close().catch(() => {});
+    clearTimeout(watchdog);
+    if (browser) await withTimeout(browser.close(), PLAY_EVAL_SEC * 1000, 'closing the browser').catch(() => {});
     if (server) await server.close().catch(() => {});
   }
   return data;
@@ -577,6 +621,7 @@ async function main() {
       frames,
       imagesDir,
       playback: playbackFile,
+      cpuReference: !!a['cpu-reference'],
     };
     const jobFile = path.join(out, 'job.json');
     const resFile = path.join(out, 'metrics.json');
@@ -657,7 +702,7 @@ async function main() {
     durationSec: Math.round((finished - started) / 1000),
     qaSize: [qw, qh],
     finalSize: [fw, fh],
-    playback: plan.playback ? { size: [pw, ph], dpr: pdpr, gpu: !!a.gpu, browserArgs, windows: plan.playback.windows } : null,
+    playback: plan.playback ? { size: [pw, ph], dpr: pdpr, gpu: !!a.gpu, cpuReference: !!a['cpu-reference'], browserArgs, windows: plan.playback.windows } : null,
     frames: { qa: frames.filter((f) => f.set === 'qa').length, det: frames.filter((f) => f.set === 'det').length, final: frames.filter((f) => f.set === 'final').length, reused: frames.filter((f) => f.reused).length },
     renderTime: { qa: stat(timings.qa), final: stat(timings.final) },
     bootMs: sessions.map((s) => ({ session: s.label, readyMs: s.readyMs })),

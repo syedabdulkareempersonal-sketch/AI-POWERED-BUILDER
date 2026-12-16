@@ -398,6 +398,10 @@ function createFull(renderer, P, sdf, lettersTex) {
     group,
     shared,
     simulate,
+    // the position targets no longer hold the last simulation (a restored context)
+    invalidate() {
+      lastSim = -1;
+    },
     setGlowFraction(f) {
       glowGeo.instanceCount = Math.max(1, Math.floor(N * f));
     },
@@ -568,6 +572,7 @@ export function createParticles(renderer, assets, tier, sdf, lettersTex, vertexT
     object: impl.group,
     update,
     simulate: (t) => (t >= BEATS.emerge[0] ? impl.simulate(t) : null),
+    invalidate: () => impl.invalidate && impl.invalidate(),
     setGlowFraction: impl.setGlowFraction,
     dispose: impl.dispose,
     count: P.count,

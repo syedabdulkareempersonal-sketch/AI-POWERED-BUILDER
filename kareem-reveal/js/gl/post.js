@@ -15,6 +15,7 @@
  */
 import * as THREE from '../../vendor/three.module.min.js';
 import { COMPOSITION } from '../config.js';
+import { letterColumns, vignetteSpare } from '../timeline.js';
 
 /**
  * Coverage of the landed particle cells at half the reference resolution: every target
@@ -109,6 +110,8 @@ uniform float uCA;         // constant lens fringe
 uniform float uCAPulse;    // impact pulse, kept off the glass letters
 uniform float uGrain;
 uniform float uVignette;
+uniform float uSplit[5];   // reference u between neighbouring letters' ink
+uniform float uSpare[6];   // how far the vignette spares each letter (0 in flight, 1 stamped)
 uniform float uTime;
 uniform float uRefine;
 uniform float uRestore;
@@ -175,8 +178,14 @@ void main() {
     vec3 bl = texture2D(tBloom, suv).rgb;
     col = linearToSrgb(shoulder(sc + bl * uBloom));
     float vr = length((uv - 0.5) * vec2(uAspect, 1.0)) / length(vec2(uAspect, 1.0) * 0.5);
-    // the glass letters are the reference's own: the vignette darkens only the space around them
-    col *= 1.0 - uVignette * smoothstep(0.42, 1.08, vr) * (1.0 - texture2D(tLetters, ruv).r);
+    // the glass letters are the reference's own: the vignette darkens only the space around
+    // them. The mask is their landed footprint, so a letter is spared once it is stamped; in
+    // flight it is darkened like the space it crosses.
+    float spare = uSpare[0];
+    for (int i = 0; i < 5; i++) {
+      if (ruv.x > uSplit[i]) spare = uSpare[i + 1];
+    }
+    col *= 1.0 - uVignette * smoothstep(0.42, 1.08, vr) * (1.0 - texture2D(tLetters, ruv).r * spare);
     float gn = hash12(floor(uv * uRes) + fract(uTime * 7.31) * 517.0) - 0.5;
     col += gn * uGrain * (0.4 + 0.6 * (1.0 - col));
   }
@@ -275,6 +284,8 @@ export function createPost(renderer, assets, opts) {
     uCAPulse: { value: 0 },
     uGrain: { value: 0.04 },
     uVignette: { value: 0.3 },
+    uSplit: { value: letterColumns(assets.meta.letters).map((x) => x / assets.meta.reference.width) },
+    uSpare: { value: [0, 0, 0, 0, 0, 0] },
     uTime: { value: 0 },
     uRefine: { value: 0 },
     uRestore: { value: -1 },
@@ -339,6 +350,7 @@ export function createPost(renderer, assets, opts) {
     u.uCAPulse.value = 0.0012 * Math.min(pulse, 1.2);
     u.uGrain.value = state.grain;
     u.uVignette.value = state.vignette;
+    for (let i = 0; i < 6; i++) u.uSpare.value[i] = vignetteSpare(i, t);
     u.uTime.value = t;
     u.uRefine.value = state.refine;
     u.uRestore.value = state.restore;

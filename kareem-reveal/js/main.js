@@ -129,6 +129,13 @@ function hideLoader() {
 // three.js compiles and links each program on its first draw, so a tier only counts as
 // started once it has drawn all of them without an error
 const PROBE_TIMES = [4, 12, 16, 24];
+// a software rasteriser behind a masked renderer string (privacy modes) escapes caps.js, so a
+// WebGL tier is only accepted once a warm frame of the assembly at 640x360, read back to be sure
+// the GPU has finished it, takes less than slowMs: a hardware GPU needs a few ms, a software one
+// 100-500 ms, too slow for either WebGL tier, and the canvas tier takes over. Not with a forced
+// tier or in capture mode.
+const SPEED_PROBE = { t: 16, width: 640, height: 360, slowMs: 40 };
+const FORCED_TIER = ['full', 'lite', 'canvas'].includes(params.get('tier'));
 
 async function boot() {
   const caps = detectCapabilities(params.get('tier'));
@@ -147,7 +154,9 @@ async function boot() {
   // try the preferred tier, then fall back (full -> lite -> canvas)
   const order = caps.tier === 'full' ? ['full', 'lite', 'canvas'] : caps.tier === 'lite' ? ['lite', 'canvas'] : ['canvas'];
   let lastErr;
+  let glTooSlow = false; // the speed probe failed: the lite tier would be too slow as well
   for (const candidate of order) {
+    if (glTooSlow && candidate !== 'canvas') continue;
     try {
       const ptier = TIERS[candidate].particles;
       if (!assets || assets.particleTier !== ptier) {
@@ -156,10 +165,32 @@ async function boot() {
       }
       api.tier = candidate;
       engine = await createEngine(candidate, assets);
+      if (engine.sync && !FORCED_TIER && !CAPTURE) {
+        const P = SPEED_PROBE;
+        engine.resize(P.width, P.height, 1);
+        renderFrame(P.t, 0); // compiles and uploads what the frame needs
+        if (engine.errors.length) throw new Error(engine.errors[0]);
+        await engine.finish(); // a RAF: the page is visible
+        // the first read back also waits for what is left of that frame: keep the faster one
+        const frameMs = () => {
+          const t0 = performance.now();
+          renderFrame(P.t, 0);
+          engine.sync();
+          return performance.now() - t0;
+        };
+        const ms = Math.min(frameMs(), frameMs());
+        if (ms > P.slowMs) {
+          glTooSlow = true;
+          throw new Error(`a ${P.width}x${P.height} frame takes ${Math.round(ms)} ms, too slow to play`);
+        }
+      }
       layout(engine);
       // a frame is a pure function of t, so the probes leave nothing behind (the loader
-      // still covers the stage)
-      for (const t of PROBE_TIMES) renderFrame(t, 0);
+      // still covers the stage); the first error ends them, so a failed program is not used again
+      for (const t of PROBE_TIMES) {
+        renderFrame(t, 0);
+        if (engine.errors && engine.errors.length) break;
+      }
       if (engine.finish) await engine.finish();
       if (engine.errors && engine.errors.length) throw new Error(engine.errors[0]);
       break;
@@ -186,6 +217,13 @@ async function boot() {
     layout(engine);
     clock.dirty = true;
   });
+  // so does a lost context once the browser restores it (a background tab on a phone, a GPU
+  // reset): WebGL, or Canvas2D in the canvas tier
+  const redraw = () => {
+    clock.dirty = true;
+  };
+  canvas.addEventListener('webglcontextrestored', redraw);
+  canvas.addEventListener('contextrestored', redraw);
 
   /* capture API */
   api.renderAt = async (t) => {
@@ -235,6 +273,8 @@ async function boot() {
   let fpsAcc = 0;
   let fpsN = 0;
   let fps = 0;
+  let prev = 0; // the previous RAF stamp
+  let quiet = 0; // RAFs in a row that drew nothing
   const loop = (now) => {
     requestAnimationFrame(loop);
     let dt = 0;
@@ -265,11 +305,19 @@ async function boot() {
           if (engine.adapt) engine.adapt(fps);
         }
       }
+    } else if (quiet >= 2 && now - prev < 100 && engine.idleTime) {
+      // nothing was drawn in this interval or the one before (a frame's cost can spill into the
+      // next one), and the tab was not hidden: it is the display's own refresh interval
+      engine.idleTime(now - prev);
     }
+    prev = now;
     // a paused, finished or reduced-motion frame does not change: draw only what is new
     if (clock.playing || clock.dirty) {
       clock.dirty = false;
+      quiet = 0;
       renderFrame(clock.t, dt);
+    } else {
+      quiet++;
     }
     api.fps = fps;
   };
@@ -302,6 +350,8 @@ async function boot() {
   });
   document.addEventListener('visibilitychange', () => {
     clock.last = performance.now();
+    // one frame on return, in case the hidden tab's canvas was dropped without a context event
+    if (document.visibilityState === 'visible') clock.dirty = true;
   });
 }
 

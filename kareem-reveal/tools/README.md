@@ -159,6 +159,7 @@ node tools/qa.cjs --tier canvas --quick             # 0.25 s sampling: ~130 fram
 node tools/qa.cjs --tier lite --checks cd           # only some checks (a-k)
 node tools/qa.cjs --tier full --reuse-frames        # re-evaluate the last run's frames (refused if any project file changed)
 node tools/qa.cjs --tier full --checks ak --gpu     # real-time playback on a machine with a GPU
+node tools/qa.cjs --tier canvas --checks ak --cpu-reference   # enforce the canvas tier's frame times on a reference CPU
 KAREEM_PY=/path/to/python node tools/qa.cjs ...     # python with numpy/scipy/Pillow
 python3 tools/qa_metrics.py faults --job tools/qa-report/job.json   # check j against injected faults
 ```
@@ -195,8 +196,8 @@ must import numpy, scipy and PIL.
 | g | portrait (19.7 s; face at 16.4 s) | Inside `person-mask` (alpha > 0.5), after a 6 ref-px blur: luma Pearson >= 0.85 and mean abs RGB error < 0.09. In the face box at 16.4 s the correlation is >= 0.7. |
 | h | stage order | The first time each region correlates > 0.6 with the reference is non-decreasing (0.3 s slack) in the order silhouette, cap, face, beard, hand, suit. The regions are the spec boxes intersected with the person mask; silhouette is a 12 px inner contour band. The silhouette also counts as landed when it shows as a lit outline (frame luma correlates > 0.6 with a ridge on its stage band), because the engines draw it glowing in the rim-light colours until the figure fills in. |
 | i | determinism (extra) | 11.8 s, 4.0 s and 16.4 s are rendered again after the whole series and must match the first render (PSNR >= 45 dB). This enforces the engine contract that `render(state, t)` is a pure function of t. |
-| j | letter glass (8.2 / 8.0 s; 20.5 vs 22.6 s) | Measured only on glass the reference itself shows: pixels the aux map marks as straight from the reference (R = 0) and owned by the letter, more than 6 ref px inside its outline and 10 ref px clear of the person matte, box-resized to the frame. Glass pixels the asset builder inpainted (more than 24/255 off the reference) are left out, and a letter fails if more than 3 % of its glass is such. (1) The word hold: per letter, RGB PSNR >= 24 dB and luma SSIM >= 0.80 against the resized reference, at the better of 8.2 s and 8.0 s. (2) The restore beat: per letter, luma SSIM >= 0.75 between the dimmed word (20.5 s) and the restored word (22.6 s) after a per-letter gain fit in linear light, so the letters may change brightness but not design. |
-| k | playback frame time (real time) | The page plays with no capture flag, as a viewer sees it. A script installed before the page's own records every `requestAnimationFrame` interval and gives it to the frame drawn before it. Per phase (intro, stamping, swarm, assembly, refine, hold): frames, median, p95, max, and dropped frames, an interval over 1.5x the intro's median. With a hardware GPU a phase fails when more than floor(1 %) of its frames drop. On a software renderer (the same detection as `js/caps.js`) k only reports, with a warning. Errors during playback also count in check a. |
+| j | letter glass (8.0 and 8.2 s; 20.5 vs 22.6 s) | Measured only on glass the reference itself shows: pixels the aux map marks as straight from the reference (R = 0) and owned by the letter, more than 6 ref px inside its outline and 10 ref px clear of the person matte, box-resized to the frame. Glass pixels the asset builder inpainted (more than 24/255 off the reference) are left out, and a letter fails if more than 3 % of its glass is such. (1) The word hold: per letter, RGB PSNR >= 24 dB and luma SSIM >= 0.80 against the resized reference, at 8.0 s and at 8.2 s. (2) The restore beat: per letter, luma SSIM >= 0.75 between the dimmed word (20.5 s) and the restored word (22.6 s) after a per-letter gain fit in linear light, so the letters may change brightness but not design. (3) Rebuilt glass, the glass the figure hides in the reference (aux R >= 128, owned by the letter, no person guard): at both samples, RGB PSNR >= 22 dB and luma SSIM >= 0.70 against the reference with letters-glass pasted wherever a letter owns the pixel. Every letter must pass at both samples; at 8.2 s the pixels within 96 ref px of the travelling word sheen are left out. |
+| k | playback frame time (real time) | The page plays with no capture flag, as a viewer sees it. A script installed before the page's own records every `requestAnimationFrame` interval and gives it to the frame drawn before it. Per phase (intro, stamping, swarm, assembly, refine, hold): frames, median, p95, max, refreshes (wall time / the intro's median), dropped frames (an interval over 1.5x the intro's median) and the refreshes they miss (round(interval / intro median) - 1 each). Full and lite with a hardware GPU: a phase fails when it misses more than floor(1 %) of the refreshes it lasts. Canvas with `--cpu-reference`: a phase fails when its median interval is over max(1000 / 28 ms, 1.5x the intro's median), the rate engine2d.js adapts to. Where enforced, any interval over max(4x the intro's median, 100 ms) is a freeze and fails its phase. Otherwise (a software WebGL renderer, the same detection as `js/caps.js`, or canvas without the flag) k only reports, with a warning. A playback that does not finish (a stalled clock, a page that stops answering, a phase without frames) fails on every renderer. Errors, WebGL warnings (errors with `--strict-gl`) and other console warnings during playback also count in check a. |
 
 ### Calibration notes and deviations from the first spec
 
@@ -227,25 +228,37 @@ must import numpy, scipy and PIL.
 * **i** is an addition to the original spec. It is the only check that catches accumulated simulation
   state.
 * **j.** Per-letter values at 960x540:
-  * Hold: full and lite 27.8-29.3 dB and SSIM 0.89-0.93; canvas 35.1-36.3 dB and 0.97-0.99. At 8.2 s
-    alone the K scores about 18 dB, because the travelling sheen lies on it; hence the 8.0 s sample.
+  * Hold: full and lite 27.8-29.3 dB and SSIM 0.89-0.93; canvas 35.1-36.5 dB and 0.97-0.99. At 8.2 s
+    the travelling sheen lies on the K (and the A's top left): with its pixels the K scores about
+    18 dB, without them 28.9 dB.
   * Restore beat: SSIM 0.88-0.93 (full, lite) and 0.97-0.99 (canvas), at fitted gains of 1.36-1.49 and
-    1.77-1.82.
+    1.25-1.30.
   * The hold is deliberately not brightness-normalised: the word at x0.8 is borderline (23.4-27.8 dB)
     and at x0.6 it fails. The SSIM structure term alone was rejected for the restore beat: it scores a
     flat replacement 1.00.
-  * Only reference glass is measured, so rebuilding the hidden glass does not move j.
+  * Hold, rebuilt glass (86 % of the R's interior and 75 % of the first E's, which reference glass alone
+    left unmeasured): full and lite 26.7-31.0 dB and SSIM 0.80-0.95, canvas 30.6-37.2 dB and 0.83-0.99
+    (the engines add shimmer and glitter to rebuilt glass on purpose). It is compared with
+    letters-glass itself, so it checks the engines against the asset; whether the rebuilt asset matches
+    the letter's reference glass is for the asset build to check.
   * `python3 tools/qa_metrics.py faults --job <out>/job.json [--out rows.json]` replays j on a finished
     run's frames with faults injected into the letter regions, prints a table and exits 0 when every
     outcome is the expected one. The dimmed word at x0.6 or x1.6 passes unchanged, as it should. These
     fail: at the hold, the word at x0.6 (18.6-22.1 dB), a flat colour (11-13 dB) and a copy shifted by
-    1 % of the width (11-15 dB); on the dimmed word, a flat colour (SSIM 0.17-0.32), the 1 % shift
+    1 % of the width (11-15 dB); a flat colour at 8.0 s only or at 8.2 s only, and the word +70/255 at
+    8.2 s only (11 dB: a sheen or compositing fault); on the rebuilt glass alone, an R/B swap
+    (8.6-14 dB, which check c does not see) and flat grey (9.2-12.3 dB); on the dimmed word, a flat colour (SSIM 0.17-0.32), the 1 % shift
     (0.15-0.46), mirrored glass (0.09-0.28) and a 2 px blur (0.56-0.66).
-* **k.** SwiftShader frame times say nothing about real devices: in this sandbox every tier drops frames
-  at 1080p, canvas included in the particle phases, so k only reports here. On a machine with a GPU use
-  `--gpu` (ANGLE on Vulkan, Metal or D3D11, per platform) or `--headed`. If Chromium still ends up on a
-  software renderer, k warns and does not fail. With `--quick`, phase windows shorter than 100 frames
-  allow no dropped frame at all: one hitch fails them, on purpose.
+* **k.** SwiftShader frame times say nothing about real GPUs: in this sandbox the WebGL tiers drop frames
+  at 1080p, so k only reports for them here. On a machine with a GPU use `--gpu` (ANGLE on Vulkan, Metal
+  or D3D11, per platform) or `--headed`. If Chromium still ends up on a software renderer, k warns and
+  does not fail. The canvas tier draws with Canvas2D on the CPU, so the WebGL renderer says nothing
+  about its frame times either: it is judged against its own target (engine2d.js adapts to 28 fps) and
+  enforced only with `--cpu-reference`, on a quiet machine that stands for the devices the fallback
+  serves. In this shared sandbox, canvas `--quick` plays stamping, swarm and assembly at a 33.3 ms
+  median and refine/restore at 33-50 ms. Missed refreshes are counted one by one, so a 1 s freeze at
+  60 Hz costs 59, not one dropped frame. With `--quick`, phase windows shorter than 100 refreshes allow
+  no missed refresh at all: one hitch fails them, on purpose.
 
 Every rule was also shown to fail on purpose. Each fault was injected into a throwaway mock page through
 its `?bug=` switch, and only the targeted check failed, apart from legitimate knock-on effects:

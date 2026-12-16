@@ -45,7 +45,8 @@ export function detectCapabilities(forced) {
   }
 
   // WebGL on a software rasteriser (no GPU, a blocklisted driver, a VM): it reports every
-  // feature, yet plays the WebGL tiers at a few fps, in slow motion
+  // feature, yet plays the WebGL tiers at a few fps, in slow motion. Privacy modes mask the
+  // renderer string: main.js then catches it by timing a frame (SPEED_PROBE)
   caps.software = /SwiftShader|llvmpipe|lavapipe|softpipe|Software|Basic Render|WARP/i.test(caps.renderer);
 
   let tier;

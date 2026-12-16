@@ -335,7 +335,9 @@ export function createLetters(meta, atlasImage, heightImage, glassImage, auxImag
       // motion blur: integrate the pose over the shutter interval, with as many samples
       // as the letter's farthest edge needs to move smoothly (about one per 1.5 px), but no
       // more glass fragments (samples x quad pixels) than the engine's budget: adaptive
-      // quality tightens it on slow devices, capture mode leaves it unbounded
+      // quality tightens it on slow devices, capture mode leaves it unbounded. Never fewer
+      // than two while it moves: a budget set for a smaller canvas, or the overshoot at
+      // impact, would otherwise leave one sharp copy stepping from frame to frame
       letterPose(i, t - shutter, pose1);
       const sNow = D / (D - pose.z);
       const sOpen = D / (D - (pose1.visible ? pose1.z : pose.z));
@@ -344,7 +346,8 @@ export function createLetters(meta, atlasImage, heightImage, glassImage, auxImag
       const quad = L.samples[0].geometry.parameters;
       const quadPx = quad.width * quad.height * Math.max(sNow, sOpen) ** 2 * pxPerWorld * pxPerWorld;
       const budget = view && view.letterBudget > 0 ? view.letterBudget : Infinity;
-      const n = Math.max(1, Math.min(N, Math.ceil(travel / 1.5), Math.floor(budget / quadPx)));
+      const want = Math.max(1, Math.min(N, Math.ceil(travel / 1.5)));
+      const n = Math.max(Math.min(2, want), Math.min(want, Math.floor(budget / quadPx)));
       // stratified, deterministic jitter: leftover banding becomes grain
       const jit = Math.abs(Math.sin(t * 12.9898 + i * 78.233) * 43758.5453) % 1;
       for (let k = 0; k < n; k++) {
