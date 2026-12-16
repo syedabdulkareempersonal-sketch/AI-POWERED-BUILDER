@@ -2,13 +2,14 @@
 /*
  * KAREEM reveal: automated quality checks.
  *
- *   node tools/qa.cjs --tier full [--quick] [--out tools/qa-report] [--checks abcdefghi]
+ *   node tools/qa.cjs --tier full [--quick] [--out tools/qa-report] [--checks abcdefghijk]
  *        [--url <page url> | --page <file.html>] [--query "..."] [--qa-size 960x540]
- *        [--final-size 1920x1080] [--reuse-frames]
+ *        [--final-size 1920x1080] [--reuse-frames] [--gpu] [--play-size 1920x1080]
  *
  * Renders the frames the checks need through the deterministic capture API
- * (capture.cjs / openSession), then hands them to tools/qa_metrics.py.
- * Writes <out>/report.json and <out>/report.md (+ images/, frames/).
+ * (capture.cjs / openSession), plays the page in real time for check k, then hands
+ * everything to tools/qa_metrics.py.
+ * Writes <out>/report.json and <out>/report.md (+ images/, frames/, playback.json).
  * Exit code: 0 = every check passed, 1 = at least one check failed, 2 = the harness could not run.
  *
  * Checks
@@ -22,7 +23,11 @@
  *   g  portrait     19.7 s mosaic correlates with the reference inside the person mask, face at 16.4 s
  *   h  stage order  silhouette < cap < face < beard < hand < suit landing order
  *   i  determinism  re-rendering a time after others gives the same image (pure render(state, t))
- * Every sampling time and threshold of b-i is a named, documented constant at the top of
+ *   j  glass        the letters are the reference's own glass: at the word hold (PSNR, SSIM vs the
+ *                   reference) and across the restore beat (20.5 s vs 22.6 s, brightness normalised)
+ *   k  frame time   real-time playback (no capture API): RAF intervals per phase, dropped frames;
+ *                   enforced on a hardware GPU, informational on a software renderer
+ * Every sampling time and threshold of b-k is a named, documented constant at the top of
  * tools/qa_metrics.py.
  *
  * Python: $KAREEM_PY, else the QA venv below, else python3 (needs numpy, scipy, Pillow).
@@ -33,29 +38,50 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { openSession, loadConfig, parseArgs, pngInfo, fmtSec, ROOT, DEFAULTS } = require('./capture.cjs');
+const { openSession, loadConfig, parseArgs, pngInfo, fmtSec, ROOT, DEFAULTS, BROWSER_ARGS } = require('./capture.cjs');
+const { start: startServer } = require('./serve.cjs');
 
 const DEFAULT_PY = '/tmp/claude-0/s/939854265010/scratchpad/venv/bin/python';
 const METRICS = path.join(__dirname, 'qa_metrics.py');
 const DEFAULT_OUT = path.join(__dirname, 'qa-report');
 const QA_SIZE = [960, 540]; //       most checks: fast on SwiftShader, every metric is resolution independent
 const FINAL_SIZE = [1920, 1080]; //  check d compares at delivery resolution
+const PLAY_SIZE = [1920, 1080]; //   check k: frame time is not resolution independent, so the delivery size
 const MAX_CONSECUTIVE_FAILURES = 3; // stop a session after this many frames in a row could not be rendered
+const PLAY_TIMEOUT_SEC = 1200; //    stop a playback that has not finished after this long (SwiftShader 1080p
+//                                   full tier: up to ~0.9 s a frame, at most 0.1 s of sequence each: 2.7 min)
+const PLAY_STALL_SEC = 120; //       ... or whose sequence clock has not moved for this long
+
+// --gpu: hardware WebGL on machines that have a GPU (headless Chromium renders WebGL with SwiftShader
+// otherwise): ANGLE's native backend for the platform. No --enable-features here: Playwright passes its
+// own and a second occurrence would replace it. A later --browser-arg wins over these (the last occurrence
+// of a switch counts), e.g. --browser-arg=--use-angle=gl-egl for a Linux driver without Vulkan, and
+// --headed uses the desktop's normal GPU path. Check k reads the WebGL renderer string, so a GPU that
+// could not be used is reported as such, never measured as one.
+const GPU_ARGS = {
+  linux: ['--use-angle=vulkan', '--enable-gpu-rasterization'],
+  darwin: ['--use-angle=metal', '--enable-gpu-rasterization'],
+  win32: ['--use-angle=d3d11', '--enable-gpu-rasterization'],
+};
 
 const HELP = `usage: node tools/qa.cjs [options]
 
   --tier <t>            full | lite | canvas                      (default full)
-  --quick               sample the time series every 0.25 s instead of 0.1 s
+  --quick               sample the time series every 0.25 s instead of 0.1 s; check k plays
+                        only a window of each phase (qa_metrics.py PLAY_QUICK_WINDOWS)
   --out <dir>           report directory                          (default tools/qa-report)
-  --checks <letters>    subset of checks a-i to run               (default abcdefghi)
-  --qa-size <WxH>       capture size for checks b c e f g h i     (default ${QA_SIZE.join('x')})
+  --checks <letters>    subset of checks a-k to run               (default abcdefghijk)
+  --qa-size <WxH>       capture size for checks b c e f g h i j   (default ${QA_SIZE.join('x')})
   --final-size <WxH>    capture size for check d                  (default ${FINAL_SIZE.join('x')})
+  --play-size <WxH>     viewport for the real-time playback of k  (default ${PLAY_SIZE.join('x')})
+  --play-dpr <n>        device pixel ratio for that playback      (default 1)
+  --gpu                 launch Chromium with hardware WebGL flags (machines with a GPU; every session)
   --url <url>           test an already served page
   --page <file.html>    serve this html file under /__page/ next to the project (test pages)
   --query <qs>          extra query string for the page
   --reuse-frames        keep frames rendered by a previous run with the same settings, if no project
                         file (js/ assets/ css/ vendor/ index.html, --page dir) changed since; for
-                        re-evaluating thresholds without re-rendering
+                        re-evaluating thresholds without re-rendering (check k always plays live)
   --python <path>       python with numpy/scipy/Pillow            (default $KAREEM_PY, QA venv, python3)
   --strict-gl           WebGL GL_INVALID_* warnings count as errors
   --frame-timeout <s>   max time for one frame                    (default ${DEFAULTS.frameTimeout})
@@ -72,6 +98,9 @@ const SPEC = {
   checks: 'str',
   'qa-size': 'str',
   'final-size': 'str',
+  'play-size': 'str',
+  'play-dpr': 'num',
+  gpu: 'bool',
   url: 'str',
   page: 'str',
   query: 'str',
@@ -97,6 +126,8 @@ const CHECK_NAMES = {
   g: 'Portrait reconstruction',
   h: 'Assembly stage order',
   i: 'Deterministic rendering (pure function of t)',
+  j: 'Letter appearance: the reference glass',
+  k: 'Playback frame time (real time)',
 };
 
 const log = (m) => console.log(m);
@@ -198,6 +229,158 @@ function mdEscape(s) {
   return String(s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').slice(0, 600);
 }
 
+// ---------------------------------------------------------------- check k: real-time playback
+// Injected before any page script, so its RAF callback is registered first and runs first in every
+// frame: it stores the frame's timestamp and __kareem.time, which is then still the sequence time of the
+// frame drawn in the previous callback (the frame the interval since then belongs to). With several
+// windows (--quick) it seeks from the end of one to the start of the next, as the arrow keys would.
+function playbackRecorder(windows) {
+  const rec = { stamps: [], times: [], seeks: [], done: false };
+  window.__kareemPlayback = rec;
+  let w = 0;
+  let started = false;
+  const tick = (now) => {
+    if (rec.done) return;
+    requestAnimationFrame(tick);
+    const k = window.__kareem;
+    const t = k && typeof k.time === 'number' ? k.time : -1;
+    rec.stamps.push(now);
+    rec.times.push(t);
+    started = started || t > 0;
+    if (!started || t < windows[w][1] - 1e-9) return;
+    if (++w >= windows.length || typeof k.seek !== 'function') rec.done = true;
+    else {
+      rec.seeks.push(rec.stamps.length - 1);
+      k.seek(windows[w][0]);
+    }
+  };
+  requestAnimationFrame(tick);
+}
+
+// Opens the page the way a viewer does (no ?capture: it plays by itself once loaded) and records every
+// RAF interval until the last window ends. Returns the recording for qa_metrics.py check_k plus the
+// errors seen meanwhile (they count for check a too).
+async function runPlayback({ tier, a, windows, W, H, dpr, browserArgs }) {
+  const problems = { errors: [], warnings: [], gl: [] };
+  const addError = (message) => {
+    const hit = problems.errors.find((e) => e.message === message);
+    if (hit) hit.count++;
+    else problems.errors.push({ message, count: 1 });
+  };
+  const data = { ok: false, error: null, stopped: null, info: {}, stamps: [], times: [], seeks: [], done: false, problems };
+  let server = null;
+  let browser = null;
+  try {
+    let base = a.url;
+    if (!base) {
+      const mounts = {};
+      let pagePath = '/index.html';
+      if (a.page) {
+        const abs = path.resolve(a.page);
+        mounts['/__page/'] = path.dirname(abs);
+        pagePath = `/__page/${path.basename(abs)}`;
+      }
+      server = await startServer(a.port || 0, { mounts, quiet: true });
+      base = server.url + pagePath;
+    }
+    const q = [`tier=${encodeURIComponent(tier)}`];
+    if (a.query) q.push(String(a.query).replace(/^[?&]+/, ''));
+    const url = base + (base.includes('?') ? '&' : '?') + q.join('&');
+    const { chromium } = require('playwright');
+    browser = await chromium.launch({ headless: !a.headed, args: [...BROWSER_ARGS, ...browserArgs], timeout: 120000 });
+    const context = await browser.newContext({
+      viewport: { width: W, height: H },
+      deviceScaleFactor: dpr,
+      reducedMotion: 'no-preference',
+      colorScheme: 'dark',
+    });
+    const page = await context.newPage();
+    page.on('console', (m) => {
+      if (a.verbose) log(`  [page ${m.type()}] ${m.text()}`);
+      if (m.type() === 'error') addError(`[playback console.error] ${m.text()}`);
+    });
+    page.on('pageerror', (e) => addError(`[playback pageerror] ${(e && (e.stack || e.message)) || e}`));
+    page.on('crash', () => addError('[playback crash] the page crashed'));
+    page.on('requestfailed', (req) => {
+      const why = (req.failure() && req.failure().errorText) || 'failed';
+      if (!/ERR_ABORTED/.test(why)) addError(`[playback request failed] ${req.url()} (${why})`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400 && !/\/favicon\.ico$/.test(res.url())) addError(`[playback http ${res.status()}] ${res.url()}`);
+    });
+    await page.addInitScript(playbackRecorder, windows);
+    log(`[qa:play] ${url}  (viewport ${W}x${H}, dpr ${dpr}${a.gpu ? ', --gpu' : ''})`);
+    const readyMs = (a['ready-timeout'] || DEFAULTS.readyTimeout) * 1000;
+    await page.goto(url, { waitUntil: 'load', timeout: readyMs });
+    await page.waitForFunction(() => !!(window.__kareem && window.__kareem.ready), null, { timeout: readyMs, polling: 100 });
+    const rejected = await page.evaluate(() =>
+      Promise.resolve(window.__kareem.ready).then(() => null, (e) => String((e && (e.stack || e.message)) || e)));
+    if (rejected) throw new Error(`window.__kareem.ready rejected: ${rejected}`);
+    const info = await page.evaluate(() => {
+      const k = window.__kareem;
+      const c = document.getElementById('scene');
+      const caps = k.caps || {};
+      return {
+        tier: k.tier,
+        renderer: caps.renderer || 'unknown',
+        software: !!caps.software,
+        dpr: window.devicePixelRatio,
+        canvas: c ? [c.width, c.height] : null,
+        userAgent: navigator.userAgent,
+        errors: Array.isArray(k.errors) ? k.errors.map(String) : [],
+      };
+    });
+    data.info = { ...info, url, viewport: `${W}x${H}`, gpu: !!a.gpu, headed: !!a.headed };
+    delete data.info.errors;
+    for (const e of info.errors) addError(`[playback __kareem.errors] ${e}`);
+    if (info.tier !== tier) throw new Error(`requested tier "${tier}" but the page runs "${info.tier}" (a renderer failed and fell back)`);
+    log(`[qa:play] playing, renderer ${info.renderer}`);
+    const t0 = Date.now();
+    let lastT = null;
+    let moved = Date.now();
+    let logged = 0;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 250));
+      const s = await page.evaluate(() => ({ t: Number(window.__kareem.time), done: window.__kareemPlayback.done, n: window.__kareemPlayback.stamps.length }));
+      if (s.done) break;
+      if (s.t !== lastT) {
+        lastT = s.t;
+        moved = Date.now();
+      }
+      const el = (Date.now() - t0) / 1000;
+      if (el - logged >= 15) {
+        logged = el;
+        log(`[qa:play] t=${s.t.toFixed(2)} s  ${s.n} frames  ${fmtSec(el)}`);
+      }
+      if (Date.now() - moved > PLAY_STALL_SEC * 1000) {
+        data.stopped = `the sequence clock stood still at t=${s.t.toFixed(2)} s for ${PLAY_STALL_SEC} s`;
+        break;
+      }
+      if (el > PLAY_TIMEOUT_SEC) {
+        data.stopped = `not finished after ${PLAY_TIMEOUT_SEC} s (t=${s.t.toFixed(2)} s)`;
+        break;
+      }
+    }
+    if (data.stopped) addError(`[playback] ${data.stopped}`);
+    const rec = await page.evaluate(() => {
+      const r = window.__kareemPlayback;
+      return { stamps: r.stamps, times: r.times, seeks: r.seeks, done: r.done, errors: (window.__kareem.errors || []).map(String) };
+    });
+    for (const e of rec.errors.slice(info.errors.length)) addError(`[playback __kareem.errors] ${e}`);
+    delete rec.errors;
+    Object.assign(data, rec, { ok: true });
+    log(`[qa:play] ${rec.stamps.length} frames in ${fmtSec((Date.now() - t0) / 1000)}${data.stopped ? `; ${data.stopped}` : ''}`);
+  } catch (e) {
+    data.error = String((e && e.message) || e).split('\n')[0];
+    addError(`[playback] ${data.error}`);
+    log(`[qa:play] failed: ${data.error}`);
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    if (server) await server.close().catch(() => {});
+  }
+  return data;
+}
+
 async function main() {
   let a;
   try {
@@ -219,14 +402,22 @@ async function main() {
     console.error('qa: use either --url or --page, not both');
     return 2;
   }
-  const checks = [...new Set((a.checks || 'abcdefghi').toLowerCase().replace(/[^a-i]/g, ''))].sort().join('');
+  const checks = [...new Set((a.checks || 'abcdefghijk').toLowerCase().replace(/[^a-k]/g, ''))].sort().join('');
   if (!checks) {
-    console.error('qa: --checks must name at least one of a-i');
+    console.error('qa: --checks must name at least one of a-k');
     return 2;
   }
   const quick = !!a.quick;
   const [qw, qh] = parseSize(a['qa-size'], QA_SIZE);
   const [fw, fh] = parseSize(a['final-size'], FINAL_SIZE);
+  const [pw, ph] = parseSize(a['play-size'], PLAY_SIZE);
+  const pdpr = a['play-dpr'] !== undefined ? a['play-dpr'] : 1;
+  if (!(pdpr > 0)) {
+    console.error('qa: --play-dpr must be > 0');
+    return 2;
+  }
+  const gpuArgs = a.gpu ? GPU_ARGS[process.platform] || GPU_ARGS.linux : [];
+  const browserArgs = [...gpuArgs, ...(a['browser-arg'] || [])];
   const out = path.resolve(a.out || DEFAULT_OUT);
   const imagesDir = path.join(out, 'images');
   const framesRoot = path.join(out, 'frames');
@@ -284,7 +475,9 @@ async function main() {
   }
 
   log(`[qa] tier ${tier}, ${quick ? 'quick' : 'full'} mode, checks ${checks}: ${plan.qa.length} frames at ${qw}x${qh}, ` +
-    `${plan.determinism.length} re-renders, ${plan.final.length} at ${fw}x${fh}`);
+    `${plan.determinism.length} re-renders, ${plan.final.length} at ${fw}x${fh}` +
+    (plan.playback ? `, real-time playback at ${pw}x${ph} (${plan.playback.windows.map((w) => `${w[0]}-${w[1]} s`).join(', ')})` : '') +
+    (a.gpu ? `; --gpu: ${gpuArgs.join(' ')}` : ''));
 
   const sessions = [];
   const frames = [];
@@ -306,7 +499,7 @@ async function main() {
     try {
       session = await openSession({
         tier, width: W, height: H, url: a.url, page: a.page, query: a.query, port: a.port, headed: a.headed,
-        verbose: a.verbose, strictGL: a['strict-gl'], browserArgs: a['browser-arg'],
+        verbose: a.verbose, strictGL: a['strict-gl'], browserArgs,
         readyTimeout: a['ready-timeout'] || DEFAULTS.readyTimeout,
         frameTimeout: a['frame-timeout'] || DEFAULTS.frameTimeout,
         log: (m) => log(m.replace(/^\[session\]/, `[qa:${label}]`)),
@@ -357,6 +550,17 @@ async function main() {
   const renderedNow = frames.some((f) => !f.reused);
   fs.writeFileSync(settingsFile, JSON.stringify({ settings, fingerprint: fp, renderedAt: renderedNow || !reusedFrom ? new Date().toISOString() : reusedFrom, problems }, null, 1));
 
+  // ---------------------------------------------------------------- real-time playback (check k)
+  let playbackFile = null;
+  if (plan.playback && !bootFailure) {
+    const rec = await runPlayback({ tier, a, windows: plan.playback.windows, W: pw, H: ph, dpr: pdpr, browserArgs });
+    // errors while playing count for check a as well
+    mergeProblems(problems, rec.problems);
+    delete rec.problems;
+    playbackFile = path.join(out, 'playback.json');
+    fs.writeFileSync(playbackFile, JSON.stringify(rec));
+  }
+
   // ---------------------------------------------------------------- metrics (python)
   let results = { checks: [], contactSheet: null, thresholds: {} };
   const otherChecks = checks.replace('a', '');
@@ -372,6 +576,7 @@ async function main() {
       finalSize: [fw, fh],
       frames,
       imagesDir,
+      playback: playbackFile,
     };
     const jobFile = path.join(out, 'job.json');
     const resFile = path.join(out, 'metrics.json');
@@ -452,6 +657,7 @@ async function main() {
     durationSec: Math.round((finished - started) / 1000),
     qaSize: [qw, qh],
     finalSize: [fw, fh],
+    playback: plan.playback ? { size: [pw, ph], dpr: pdpr, gpu: !!a.gpu, browserArgs, windows: plan.playback.windows } : null,
     frames: { qa: frames.filter((f) => f.set === 'qa').length, det: frames.filter((f) => f.set === 'det').length, final: frames.filter((f) => f.set === 'final').length, reused: frames.filter((f) => f.reused).length },
     renderTime: { qa: stat(timings.qa), final: stat(timings.final) },
     bootMs: sessions.map((s) => ({ session: s.label, readyMs: s.readyMs })),

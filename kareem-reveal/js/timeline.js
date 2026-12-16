@@ -134,11 +134,12 @@ export function cameraShake(t, out = {}) {
   return out;
 }
 
-// glow of the landed silhouette outline: full while it is the only part of the figure that
-// has formed, gone once the face, hand and suit have filled it in
+// glints on the landed silhouette outline: full while the outline is the only part of the
+// figure that has formed (its landing window, stage 0), gone by the time the face has
+// landed (end of stage 2), so it never reads as a lasting stroke
 export function silhouetteGlow(t) {
-  const a = BEATS.stages[2][0] + 0.75;
-  const b = BEATS.stages[5][0] + 1.6;
+  const a = BEATS.stages[0][1];
+  const b = BEATS.stages[2][1];
   const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
   return 1 - x * x * (3 - 2 * x);
 }

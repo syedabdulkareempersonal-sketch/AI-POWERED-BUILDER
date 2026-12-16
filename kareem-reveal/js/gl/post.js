@@ -102,6 +102,7 @@ uniform sampler2D tPerson;
 uniform sampler2D tLetters;
 uniform sampler2D tCells;     // coverage of the landed particle cells
 uniform vec2 uRes;
+uniform vec2 uRefRes;      // reference frame size (px)
 uniform float uAspect;
 uniform float uBloom;
 uniform float uCA;         // constant lens fringe
@@ -179,12 +180,16 @@ void main() {
     float gn = hash12(floor(uv * uRes) + fract(uTime * 7.31) * 517.0) - 0.5;
     col += gn * uGrain * (0.4 + 0.6 * (1.0 - col));
   }
-  // the reference blueprint, area-filtered to the output resolution
-  vec2 px = 1.0 / uRes;
-  vec3 ref = 0.25 * (texture2D(tRef, ruv + px * vec2(-0.25, -0.25)).rgb
-                   + texture2D(tRef, ruv + px * vec2(0.25, -0.25)).rgb
-                   + texture2D(tRef, ruv + px * vec2(-0.25, 0.25)).rgb
-                   + texture2D(tRef, ruv + px * vec2(0.25, 0.25)).rgb);
+  // the reference blueprint, area-filtered to the output resolution: four bilinear taps
+  // spread over the output pixel's footprint minus one reference texel, so a frame at the
+  // reference size (or larger) samples it exactly and a 2x smaller one averages 2x2 texels.
+  // Beyond 2x four taps cannot cover the footprint: there the spread stays at a quarter of an
+  // output pixel (about the box filter's variance) instead of blurring further
+  vec2 o = min(0.5 * max(1.0 / uRes - 1.0 / uRefRes, vec2(0.0)), 0.25 / uRes);
+  vec3 ref = 0.25 * (texture2D(tRef, ruv + o * vec2(-1.0, -1.0)).rgb
+                   + texture2D(tRef, ruv + o * vec2(1.0, -1.0)).rgb
+                   + texture2D(tRef, ruv + o * vec2(-1.0, 1.0)).rgb
+                   + texture2D(tRef, ruv + o * vec2(1.0, 1.0)).rgb);
   float person = texture2D(tPerson, ruv).r;
   float onPerson = smoothstep(0.0, 0.55, person);
   float wP = uRefine * max(onPerson, texture2D(tCells, ruv).r);
@@ -196,7 +201,8 @@ void main() {
   // the restore sweep: a glint travelling over the visible glass letters (never the
   // letters hidden behind the figure, and no light on the figure itself)
   float lm = texture2D(tLetters, ruv).r * (1.0 - onPerson);
-  float g = exp(-pow((x - uRestore) / 0.02, 2.0)) * uRestoreAmt;
+  float gx = (x - uRestore) / 0.02;
+  float g = exp(-gx * gx) * uRestoreAmt;
   outc += g * (0.42 * lm + 0.035 * (1.0 - onPerson)) * mix(vec3(1.0, 0.62, 0.66), vec3(0.66, 0.95, 1.0), smoothstep(0.3, 0.7, uv.x));
   gl_FragColor = vec4(clamp(outc, 0.0, 1.0), 1.0);
 }
@@ -262,6 +268,7 @@ export function createPost(renderer, assets, opts) {
     tLetters: { value: lettersTex },
     tCells: { value: cellsTex },
     uRes: { value: new THREE.Vector2(1, 1) },
+    uRefRes: { value: new THREE.Vector2(assets.meta.reference.width, assets.meta.reference.height) },
     uAspect: { value: COMPOSITION.aspect },
     uBloom: { value: 0.4 },
     uCA: { value: 0.0 },

@@ -11,15 +11,15 @@
  *   1  black + ambient haze (cached gradient levels, cross-faded) + impact pulse
  *   2  intro light sweep + anamorphic streak
  *   3  impact rings (on the plane, behind the stamped letter)
- *   4  glass letters: sprites shaded once per size from the signed-distance atlas and the vector
- *      outlines, perspective scale from depth, motion-blur copies in flight, glint, impact flash;
- *      word sheen clipped to the letters
+ *   4  glass letters: sprites cut once per size from the reference's own letter glass (as the
+ *      WebGL tiers), perspective scale from depth, motion-blur copies in flight, glint, impact
+ *      flash; the travelling word sheen on the rims
  *   5  landed particles: one texel per particle in a grid-sized mosaic, nearest-neighbour upscaled,
  *      opaque so the forming portrait occludes the letters behind it
  *   6  point layer: dust, sparks and airborne particles splatted additively in JS into a persistent
  *      RGBA buffer, uploaded once and added onto the frame ('lighter'); far cheaper than thousands of
  *      draw calls, allocation-free, and the frame is never read back (GPU canvases stay fast)
- *   7  vignette (multiply)
+ *   7  vignette (multiply), sparing the glass letters
  *   8  portrait refinement (reference inside the person matte), restore sweep (reference with a
  *      feathered front) and its light band on the visible letters
  *   9  final hold: exactly the reference image plus faint floating dust
@@ -468,9 +468,10 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       }
       pPack[j] = (r | (g << 8) | (b << 16)) >>> 0;
       if (stage === 0) {
-        // the outline glows with the reference's rim lights: crimson from the left, cyan from the right
+        // the outline catches the reference's rim lights: crimson from the left, cyan from the right
+        // (silColor() in particles.js: max channel 0.7, so its glints never burn into a white stroke)
         const side = smoothstep(-0.3, 0.3, pTx[j] - 0.025);
-        const sc = [mix(1.0, 0.22, side) * 1.5 + 0.5, mix(0.1, 0.82, side) * 1.5 + 0.55, mix(0.18, 1.0, side) * 1.5 + 0.6];
+        const sc = [mix(1.0, 0.22, side) * 0.5 + 0.167, mix(0.1, 0.82, side) * 0.5 + 0.183, mix(0.18, 1.0, side) * 0.5 + 0.2];
         silList.push(j);
         silColList.push(sc[0], sc[1], sc[2]);
         // particles bound for the outline already carry its glow in flight
@@ -613,6 +614,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   let vignetteKey = -1;
   let featherCanvas = null;
   let bandCanvas = null;
+  let sheenCanvas = null;   // word sheen light over the band rows (built with the letter sprites)
   // point layer (dust, sparks, airborne particles): persistent RGBA buffer, cleared every frame,
   // uploaded with putImageData and added onto the frame ('lighter')
   let ptsImg = null;
@@ -716,7 +718,8 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     return c;
   }
 
-  /* ---- letters: per-pixel glass shading from the signed distance atlas, coverage from the outlines */
+  /* ---- letters: each body is the reference's own glass (assets.glass), as in letters.js */
+  // signed distance atlas, 16 bits as letters.js reads it (R high byte, G low byte)
   const atlas = (() => {
     const img = assets.atlas;
     const w = img.naturalWidth || img.width;
@@ -725,8 +728,8 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     const x = c.getContext('2d', { willReadFrequently: true });
     x.drawImage(img, 0, 0);
     const id = x.getImageData(0, 0, w, h).data;
-    const a = new Uint8Array(w * h);
-    for (let p = 0; p < w * h; p++) a[p] = id[p * 4];
+    const a = new Uint16Array(w * h);
+    for (let p = 0; p < w * h; p++) a[p] = (id[p * 4] << 8) | id[p * 4 + 1];
     c.width = c.height = 0;
     return { w, h, a, spread: (meta.atlas && meta.atlas.spread) || 96 };
   })();
@@ -744,7 +747,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     const sy = ah / (by1 - by0);
     const lo = [Math.round(ax0), Math.round(ay0)];
     const hi = [Math.round(ax0 + aw) - 1.001, Math.round(ay0 + ah) - 1.001];
-    const k = (2 * atlas.spread) / 255;
+    const k = (2 * atlas.spread) / 65535;
     const A = atlas.a;
     const AW = atlas.w;
     return (X, Y) => {
@@ -758,232 +761,314 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       const fy = ay - iy;
       const o = iy * AW + ix;
       const e = (A[o] * (1 - fx) + A[o + 1] * fx) * (1 - fy) + (A[o + AW] * (1 - fx) + A[o + AW + 1] * fx) * fy;
-      return (127.5 - e) * k;
+      return (32767.5 - e) * k;
     };
   }
 
-  // separable blur of a scalar field (three box passes ~ Gaussian of the given sigma, in px)
-  function blurField(a, w, h, sigma) {
-    const r = Math.round((Math.sqrt(4 * sigma * sigma + 1) - 1) / 2);
-    if (r < 1) return;
-    const tmp = new Float32Array(a.length);
-    const inv = 1 / (2 * r + 1);
-    for (let pass = 0; pass < 3; pass++) {
-      for (let y = 0; y < h; y++) {
-        const row = y * w;
-        let acc = 0;
-        for (let k = -r; k <= r; k++) acc += a[row + (k < 0 ? 0 : k > w - 1 ? w - 1 : k)];
-        for (let x = 0; x < w; x++) {
-          tmp[row + x] = acc * inv;
-          acc += a[row + (x + r + 1 < w ? x + r + 1 : w - 1)] - a[row + (x - r > 0 ? x - r : 0)];
+  // RGBA pixels of an image, decoded for a sprite build and dropped after it
+  function pixelsOf(img) {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const c = makeCanvas(w, h);
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0);
+    const data = x.getImageData(0, 0, w, h).data;
+    c.width = c.height = 0;
+    return { w, h, data };
+  }
+
+  // 1-D resampling taps onto n destination pixels, destination pixel i covering source
+  // [a + i * step, a + (i + 1) * step) (source pixel j covers [j, j + 1)): area weights when
+  // shrinking, linear interpolation at the pixel centre when enlarging. Source pixels outside
+  // 0..len-1 are transparent black (dropped, the weights keep the whole footprint).
+  function resampleTaps(n, a, step, len) {
+    const start = new Int32Array(n + 1);
+    const idx = [];
+    const wgt = [];
+    for (let i = 0; i < n; i++) {
+      start[i] = idx.length;
+      if (step >= 1) {
+        const s0 = a + i * step;
+        const s1 = s0 + step;
+        for (let j = Math.floor(s0); j < s1; j++) {
+          const ov = Math.min(s1, j + 1) - Math.max(s0, j);
+          if (j >= 0 && j < len && ov > 1e-6) {
+            idx.push(j);
+            wgt.push(ov / step);
+          }
         }
-      }
-      for (let x = 0; x < w; x++) {
-        let acc = 0;
-        for (let k = -r; k <= r; k++) acc += tmp[(k < 0 ? 0 : k > h - 1 ? h - 1 : k) * w + x];
-        for (let y = 0; y < h; y++) {
-          a[y * w + x] = acc * inv;
-          acc += tmp[(y + r + 1 < h ? y + r + 1 : h - 1) * w + x] - tmp[(y - r > 0 ? y - r : 0) * w + x];
+      } else {
+        const c = a + (i + 0.5) * step - 0.5;
+        const j = Math.floor(c);
+        const f = c - j;
+        if (j >= 0 && j < len) {
+          idx.push(j);
+          wgt.push(1 - f);
+        }
+        if (j + 1 >= 0 && j + 1 < len && f > 0) {
+          idx.push(j + 1);
+          wgt.push(f);
         }
       }
     }
+    start[n] = idx.length;
+    return { start, idx: Int32Array.from(idx), wgt: Float32Array.from(wgt) };
   }
 
-  function buildLetterSprites() {
-    // lighting (image space: x right, y down, z toward the viewer)
-    const norm3 = (x, y, z) => {
-      const l = Math.hypot(x, y, z);
-      return [x / l, y / l, z / l];
-    };
-    const L1 = norm3(-0.42, -0.8, 0.55);
-    const H1 = norm3(L1[0], L1[1], L1[2] + 1);
-    const L2 = norm3(0.78, 0.2, 0.5);
-    const H2 = norm3(L2[0], L2[1], L2[2] + 1);
-    const FRAME = 21;        // clear glass rim (tube) width, reference px
-    const GROOVE = 5;        // dark seam between the rim and the coloured glass
-    const GLASS_W = 64;      // coloured glass relief width
-    const HF = 8;            // rim tube height
-    const HG = 30;           // glass relief height
-    const ROUND = 9;         // relief rounding (reference px): no mitre creases along the strokes
+  // the glass band resampled onto a sprite grid (canvas px [ox, ox + w) x [oy, oy + h)):
+  // sRGB 0..255 per channel, area-filtered like the reference it is compared with
+  function glassOnGrid(glass, ox, oy, w, h) {
+    const Gm = meta.glass;
+    const out = new Float32Array(w * h * 3);
+    const tx = resampleTaps(w, ox / kx - Gm.x0, 1 / kx, glass.w);
+    const ty = resampleTaps(h, oy / ky - Gm.y0, 1 / ky, glass.h);
+    if (!tx.idx.length || !ty.idx.length) return out;
+    const j0 = tx.idx[0];
+    const nc = (tx.idx[tx.idx.length - 1] - j0 + 1) * 3;
+    const row = new Float32Array(nc);
+    const gd = glass.data;
+    for (let py = 0, p = 0; py < h; py++) {
+      if (ty.start[py] === ty.start[py + 1]) {
+        p += w * 3;
+        continue;
+      }
+      row.fill(0);
+      for (let t = ty.start[py]; t < ty.start[py + 1]; t++) {
+        const wv = ty.wgt[t];
+        let o = (ty.idx[t] * glass.w + j0) * 4;
+        for (let q = 0; q < nc; q += 3, o += 4) {
+          row[q] += wv * gd[o];
+          row[q + 1] += wv * gd[o + 1];
+          row[q + 2] += wv * gd[o + 2];
+        }
+      }
+      for (let px = 0; px < w; px++, p += 3) {
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        for (let t = tx.start[px]; t < tx.start[px + 1]; t++) {
+          const q = (tx.idx[t] - j0) * 3;
+          const wh = tx.wgt[t];
+          r += wh * row[q];
+          g += wh * row[q + 1];
+          b += wh * row[q + 2];
+        }
+        out[p] = r;
+        out[p + 1] = g;
+        out[p + 2] = b;
+      }
+    }
+    return out;
+  }
 
+  // sRGB <-> linear: 8-bit sRGB levels (interpolated) and linear 0..1 (4096 steps)
+  const LIN = new Float64Array(257);
+  for (let i = 0; i <= 256; i++) {
+    const c = Math.min(i, 255) / 255;
+    LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+  const SRGB = new Float64Array(4098);
+  for (let i = 0; i <= 4097; i++) {
+    const c = Math.min(i, 4096) / 4096;
+    SRGB[i] = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  }
+  const lin8 = (v) => {
+    const i = v | 0;
+    return LIN[i] + (LIN[i + 1] - LIN[i]) * (v - i);
+  };
+  const srgbOf = (c) => {
+    if (c >= 1) return 1;
+    const f = c * 4096;
+    const i = f | 0;
+    return SRGB[i] + (SRGB[i + 1] - SRGB[i]) * (f - i);
+  };
+
+  // Glitter suspended in the rebuilt glass, as letters.js (same cells, hash, density and speck
+  // profile), frozen in one twinkle phase: linear light at reference point (X, Y) of letter i.
+  const fract = (x) => x - Math.floor(x);
+  const hh = new Float64Array(4);
+  function hash42(x, y) {
+    let p0 = fract(x * 0.1031);
+    let p1 = fract(y * 0.103);
+    let p2 = fract(x * 0.0973);
+    let p3 = fract(y * 0.1099);
+    const s = p0 * (p3 + 33.33) + p1 * (p2 + 33.33) + p2 * (p0 + 33.33) + p3 * (p1 + 33.33);
+    p0 += s;
+    p1 += s;
+    p2 += s;
+    p3 += s;
+    hh[0] = fract((p0 + p1) * p2);
+    hh[1] = fract((p0 + p2) * p1);
+    hh[2] = fract((p1 + p2) * p3);
+    hh[3] = fract((p2 + p3) * p0);
+  }
+  // smooth value noise in [-1, 1] (stands in for the shader's simplex drift of the density)
+  function valueNoise(x, y, seed) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const u = smoothstep(0, 1, x - ix);
+    const v = smoothstep(0, 1, y - iy);
+    const at = (a, b) => rnd(7, (a & 0xffff) | ((b & 0xffff) << 16), seed) * 2 - 1;
+    return mix(mix(at(ix, iy), at(ix + 1, iy), u), mix(at(ix, iy + 1), at(ix + 1, iy + 1), u), v);
+  }
+  function glitter(X, Y, i, sz) {
+    const seed = i * 3.7 + 1.3;
+    const drift = smoothstep(-0.3, 0.7, valueNoise(X * 0.005, Y * 0.005, i));
+    const pc = i >= 3 ? mix(0.006, 0.035, drift) : mix(0.03, 0.16, drift);
+    const gx = X / 4;
+    const gy = Y / 4;
+    const bx = Math.floor(gx) + (fract(gx) >= 0.5 ? 0 : -1);
+    const by = Math.floor(gy) + (fract(gy) >= 0.5 ? 0 : -1);
+    const k2 = 1 / (2 * sz * sz);
+    let s = 0;
+    for (let j = 0; j < 4; j++) {
+      const cx = bx + (j & 1);
+      const cy = by + (j >> 1);
+      hash42(cx + seed * 17, cy + seed * 17);
+      if (hh[0] < pc) {
+        const dx = (gx - cx - 0.5 - (hh[1] - 0.5) * 0.6) * 4;
+        const dy = (gy - cy - 0.5 - (hh[2] - 0.5) * 0.6) * 4;
+        const tw = 0.6 + 0.4 * Math.sin(hh[1] * 40);
+        s += Math.exp(-(dx * dx + dy * dy) * k2) * (0.3 / (sz * sz)) * (0.2 + 1.6 * hh[3] * hh[3] * hh[3]) * tw;
+      }
+    }
+    return s;
+  }
+
+  // Sprites per letter, once per size (three mip levels each):
+  //  body   the letter's own glass: the band image cut to its box, owned pixels only (aux G, so a
+  //         neighbour's glass inside the box stays out), alpha = smoothstep(-8.5, -6, depth) as in
+  //         letters.js. Straight sRGB, no shading: a stamped letter at rest is the reference letter.
+  //  flash  impact light (added): white-hot rim, the glass lit at 0.6 x its own colour, a halo
+  //         outside standing in for the bloom
+  //  rim    cold edge light of the pre-stamp glint
+  // and the word sheen light (letters.js at the band centre: 1.2 x bevel + 1.6 x glass luminance)
+  function buildLetterSprites() {
+    const Gm = meta.glass;
+    const glass = pixelsOf(assets.glass);
+    const aux = pixelsOf(assets.glassAux);
+    const auxScale = Gm.auxScale || 2;
+    const bevel = TUNING.bevel;
+    // sheen light over the band rows (hue x alpha, added)
+    const sy0 = bandCanvas.y0;
+    const sh = bandCanvas.height;
+    const sheenImg = new ImageData(W, sh);
+    const SH = sheenImg.data;
+    const toCanvas = (img) => {
+      const c = makeCanvas(img.width, img.height);
+      c.getContext('2d').putImageData(img, 0, 0);
+      return c;
+    };
+    if (sprites) for (const s of sprites) for (const c of [...s.body, ...s.flash, ...s.rim]) c.width = c.height = 0;
     sprites = meta.letters.map((L, i) => {
-      const core = PALETTE.letterCore[i];
       const rim = PALETTE.letterRim[i];
-      // measured body colours of the reference glass (top / middle / bottom thirds), if provided
-      const pal = PALETTE.letterBody && PALETTE.letterBody[i];
-      const glowC = mixc(core, rim, 0.45);
-      // saturated highlight tint (light travelling inside the coloured glass)
-      const cm = Math.max(core[0], core[1], core[2]) || 1;
-      const hl = [core[0] / cm, core[1] / cm, core[2] / cm];
-      const envC = mixc(rim, hl, 0.35);
+      const flashRim = mixc(rim, WHITE, 0.6);
+      const haloC = mixc(rim, WHITE, 0.35);
+      const rimC = mixc(rim, WHITE, 0.5);
+      // letters.js sheen colour, linear: mix(mix((0.8, 0.92, 1), rim, 0.3), (0.85, 0.95, 1), 0.5)
+      const sheenC = [0.8, 0.92, 1].map((v, c) => 0.5 * mix(v, lin8(rim[c] * 255), 0.3) + 0.5 * [0.85, 0.95, 1][c]);
       const [bx0, by0, bx1, by1] = L.box;
       const [ix0, iy0, ix1, iy1] = L.ink;
       const ox = Math.floor(bx0 * kx);
       const oy = Math.floor(by0 * ky);
       const w = Math.ceil(bx1 * kx) - ox + 1;
       const h = Math.ceil(by1 * ky) - oy + 1;
-      const n = w * h;
       const sdf = sdfSampler(i);
-      // distance on the sprite grid
-      const dist = new Float32Array(n);
-      for (let py = 0, p = 0; py < h; py++) {
-        const Y = (py + oy + 0.5) / ky;
-        for (let px = 0; px < w; px++, p++) dist[p] = sdf((px + ox + 0.5) / kx, Y);
-      }
-      // coverage from the vector outline (even-odd: holes are counters)
-      const covC = makeCanvas(w, h);
-      const cg = covC.getContext('2d', { willReadFrequently: true });
-      cg.setTransform(kx, 0, 0, ky, -ox, -oy);
-      cg.fillStyle = '#fff';
-      cg.fill(letterPath[i], 'evenodd');
-      const cov = cg.getImageData(0, 0, w, h).data;
-      covC.width = covC.height = 0;
-      // relief of the coloured glass, rounded by a blur
-      const hgt = new Float32Array(n);
-      for (let p = 0; p < n; p++) {
-        const q = -dist[p] - FRAME - GROOVE;
-        if (q > 0) {
-          const tg = q < GLASS_W ? q / GLASS_W : 1;
-          hgt[p] = HG * (1 - (1 - tg) * (1 - tg));
-        }
-      }
-      blurField(hgt, w, h, ROUND * kx);
-
+      const col = glassOnGrid(glass, ox, oy, w, h);
+      const own = i * 40;
+      // glitter colour (linear) and speck size as letters.js for a letter at rest (fwidth = 1 / kx)
+      const hi = i >= 3 ? [0.12, 0.78, 1.0] : [1.0, 0.1, 0.16];
+      const gc = [1.0, 0.95, 0.93].map((v, c) => mix(v, hi[c], 0.2) * mix(0.5, 1, 1 - smoothstep(1.6, 3.2, 1 / kx)));
+      const sz = Math.max(0.55, 0.42 / kx);
       const bodyImg = new ImageData(w, h);
       const flashImg = new ImageData(w, h);
       const rimImg = new ImageData(w, h);
       const B = bodyImg.data;
       const F = flashImg.data;
       const R = rimImg.data;
-      const flashC = mixc(rim, WHITE, 0.55);
-      const rimC = mixc(rim, WHITE, 0.5);
-      // diagonal specular streaks (per letter)
-      const st0 = 0.3 + 0.15 * rnd(4, i, 0);
-      const st1 = 0.62 + 0.12 * rnd(4, i, 1);
-      const iw = ix1 - ix0;
-      const ih = iy1 - iy0;
-      const base = [0, 0, 0];
-      const dx2 = 2 / kx;
-      const dy2 = 2 / ky;
       for (let py = 0, p = 0; py < h; py++) {
         const Y = (py + oy + 0.5) / ky;
-        const v = (Y - iy0) / ih;
-        // body colour down the cap height
-        if (pal) {
-          const x = clamp(v, 1 / 6, 5 / 6);
-          const lo = x < 0.5 ? pal[0] : pal[1];
-          const hi = x < 0.5 ? pal[1] : pal[2];
-          let k = (x < 0.5 ? x - 1 / 6 : x - 0.5) * 3;
-          k = k * k * (3 - 2 * k);
-          for (let c = 0; c < 3; c++) base[c] = lo[c] + (hi[c] - lo[c]) * k;
-        } else {
-          const vert = 0.8 + 0.4 * smoothstep(0.0, 0.36, v) - 0.92 * smoothstep(0.42, 1.04, v);
-          for (let c = 0; c < 3; c++) base[c] = core[c] * vert * 0.6;
-        }
+        const av = Math.floor((Y - Gm.y0) / auxScale);
+        const auxRow = av >= 0 && av < aux.h ? av * aux.w : -1;
+        const srow = py + oy - sy0;
+        const sheenRow = srow >= 0 && srow < sh ? srow * W : -1;
         for (let px = 0; px < w; px++, p++) {
-          const d = dist[p];
-          const c = cov[p * 4 + 3] / 255;
+          const X = (px + ox + 0.5) / kx;
+          const d = sdf(X, Y);
           const o = p * 4;
-          const dOut = d > 0 ? d : 0;
-          // outer glow (kept modest: the reference glass has very little halo)
-          const glowA = 0.22 * Math.exp(-dOut / 20) + 0.16 * Math.exp(-dOut / 5);
-          let cr = 0;
-          let cgn = 0;
-          let cb = 0;
-          if (c > 0) {
-            const q = d < 0 ? -d : 0;
-            let nx;
-            let ny;
-            let zone;
-            if (q < FRAME + GROOVE) {
-              // rim tube (analytic profile across the outline) and the flat seam
-              const xl = px > 0 ? dist[p - 1] : d;
-              const xr = px < w - 1 ? dist[p + 1] : d;
-              const yu = py > 0 ? dist[p - w] : d;
-              const yd = py < h - 1 ? dist[p + w] : d;
-              let gx = (xr - xl) * kx;
-              let gy = (yd - yu) * ky;
-              const gl = Math.hypot(gx, gy);
-              if (gl > 1e-6) {
-                gx /= gl;
-                gy /= gl;
-              } else {
-                gx = 0;
-                gy = 0;
+          const c3 = p * 3;
+          // ownership and rebuilt weight: nearest aux texel (letters.js); the box may reach past the band
+          let mine = 0;
+          let syn = 0;
+          if (auxRow >= 0) {
+            const au = Math.floor((X - Gm.x0) / auxScale);
+            const ao = (auxRow + au) * 4;
+            if (au >= 0 && au < aux.w && aux.data[ao + 1] === own) {
+              mine = 1;
+              syn = aux.data[ao] / 255;
+            }
+          }
+          const cover = mine * (1 - smoothstep(6, 8.5, d));
+          let lr = 0;
+          let lg = 0;
+          let lb = 0;
+          if (cover > 0) {
+            const q = -d;
+            B[o] = col[c3];
+            B[o + 1] = col[c3 + 1];
+            B[o + 2] = col[c3 + 2];
+            B[o + 3] = 255 * cover;
+            if (syn > 0.004 && q > 4) {
+              const spk = glitter(X, Y, i, sz) * syn * smoothstep(4, 12, q);
+              if (spk > 1e-4) {
+                B[o] = 255 * srgbOf(lin8(col[c3]) + gc[0] * spk);
+                B[o + 1] = 255 * srgbOf(lin8(col[c3 + 1]) + gc[1] * spk);
+                B[o + 2] = 255 * srgbOf(lin8(col[c3 + 2]) + gc[2] * spk);
               }
-              const slope = q < FRAME ? ((HF * Math.PI) / FRAME) * Math.cos((Math.PI * q) / FRAME) : 0;
-              nx = slope * gx;
-              ny = slope * gy;
-              zone = q < FRAME ? 0 : 1;
-            } else {
-              // rounded glass relief: normal from the blurred height field
-              const hl = px > 0 ? hgt[p - 1] : hgt[p];
-              const hr = px < w - 1 ? hgt[p + 1] : hgt[p];
-              const hu = py > 0 ? hgt[p - w] : hgt[p];
-              const hd = py < h - 1 ? hgt[p + w] : hgt[p];
-              nx = -(hr - hl) / dx2;
-              ny = -(hd - hu) / dy2;
-              zone = 2;
             }
-            let nz = 1;
-            const nl = Math.hypot(nx, ny, nz);
-            nx /= nl;
-            ny /= nl;
-            nz /= nl;
-            const s1 = Math.pow(Math.max(0, nx * H1[0] + ny * H1[1] + nz * H1[2]), 46);
-            const s2 = Math.pow(Math.max(0, nx * H2[0] + ny * H2[1] + nz * H2[2]), 22);
-            const dif = Math.max(0, nx * L1[0] + ny * L1[1] + nz * L1[2]);
-            // studio environment seen in the reflection vector: bright above, a side light on the right
-            const ry = 2 * nz * ny;
-            const rx = 2 * nz * nx;
-            const env = 0.06 + 0.9 * smoothstep(0.1, -0.85, ry) + 0.3 * smoothstep(0.45, 0.95, rx);
-            const fres = 0.04 + 0.96 * Math.pow(1 - nz, 3);
-            if (zone === 0) {
-              // clear glass rim: pale, bright along its crest
-              const k = 0.42 + 0.85 * env * (0.55 + 0.45 * dif);
-              cr = rim[0] * k + 1.1 * s1 + rim[0] * 0.6 * s2;
-              cgn = rim[1] * k + 1.1 * s1 + rim[1] * 0.6 * s2;
-              cb = rim[2] * k + 1.1 * s1 + rim[2] * 0.6 * s2;
-            } else if (zone === 1) {
-              cr = base[0] * 0.3 + rim[0] * 0.05;
-              cgn = base[1] * 0.3 + rim[1] * 0.05;
-              cb = base[2] * 0.3 + rim[2] * 0.05;
-            } else {
-              const hn = hgt[p] / HG;
-              // tinted glass: light gathers toward the edges, saturated glow on the slopes facing
-              // the key light, environment reflections at grazing angles, white speculars
-              const edge = (1 - hn) * (1 - hn);
-              const kb = (0.85 + 0.55 * edge) * (1 - fres);
-              const kh = 1.35 * Math.pow(dif, 6) + 0.18 * edge;
-              const sx = (((Y - iy0) * 0.6 + (((px + ox + 0.5) / kx) - ix0) * 0.8) / (0.6 * ih + 0.8 * iw));
-              const strk = 0.16 * Math.exp(-(((sx - st0) / 0.035) ** 2)) + 0.1 * Math.exp(-(((sx - st1) / 0.02) ** 2));
-              const line = 0.5 * Math.exp(-(((q - FRAME - GROOVE - 3) / 2.2) ** 2));
-              const envG = 0.06 + 0.9 * smoothstep(0.1, -0.85, ry) + 0.12 * smoothstep(0.45, 0.95, rx);
-              const ke = envG * fres * 0.55;
-              const kl = kh + line + 0.25 * s2;
-              const glint = rnd(5, i * 4000000 + py * 4000 + px, 0) < 0.0015 ? 0.35 : 0;
-              const add = 0.9 * s1 + (strk + glint) * (0.4 + 0.6 * hn);
-              cr = base[0] * kb + hl[0] * kl + envC[0] * ke + add;
-              cgn = base[1] * kb + hl[1] * kl + envC[1] * ke + add;
-              cb = base[2] * kb + hl[2] * kl + envC[2] * ke + add;
+            // flash: white-hot rim (letters.js profile and weight, from 1 px outside the outline in)
+            const rr = q >= -1 ? 2.2 * Math.exp(-(((q > 2 ? q - 2 : 0) / 6) ** 2)) : 0;
+            lr = cover * ((0.6 * col[c3]) / 255 + flashRim[0] * rr);
+            lg = cover * ((0.6 * col[c3 + 1]) / 255 + flashRim[1] * rr);
+            lb = cover * ((0.6 * col[c3 + 2]) / 255 + flashRim[2] * rr);
+            // sheen light inside the outline, what letters.js adds at the band centre
+            const sx = px + ox;
+            if (q >= 0 && sheenRow >= 0 && sx >= 0 && sx < W) {
+              const r0 = col[c3] / 255;
+              const g0 = col[c3 + 1] / 255;
+              const b0 = col[c3 + 2] / 255;
+              const rl = lin8(col[c3]);
+              const gl = lin8(col[c3 + 1]);
+              const bl = lin8(col[c3 + 2]);
+              const k = 1.2 * (1 - smoothstep(0.75 * bevel, bevel, q)) + 1.6 * (0.2126 * rl + 0.7152 * gl + 0.0722 * bl);
+              const er = Math.max(0, srgbOf(rl + sheenC[0] * k) - r0);
+              const eg = Math.max(0, srgbOf(gl + sheenC[1] * k) - g0);
+              const eb = Math.max(0, srgbOf(bl + sheenC[2] * k) - b0);
+              const em = er > eg ? (er > eb ? er : eb) : eg > eb ? eg : eb;
+              if (em > 0.002) {
+                const so = (sheenRow + sx) * 4;
+                SH[so] = (255 * er) / em;
+                SH[so + 1] = (255 * eg) / em;
+                SH[so + 2] = (255 * eb) / em;
+                SH[so + 3] = 255 * em;
+              }
             }
           }
-          // composite glass over its own glow (premultiplied maths, stored straight)
-          const ga = (1 - c) * glowA;
-          const A = c + ga;
-          if (A > 0.001) {
-            B[o] = (255 * (c * cr + ga * glowC[0])) / A;
-            B[o + 1] = (255 * (c * cgn + ga * glowC[1])) / A;
-            B[o + 2] = (255 * (c * cb + ga * glowC[2])) / A;
-            B[o + 3] = 255 * A;
+          if (d > 0) {
+            // over the faded glass too: no dark ring between the rim and the glow
+            const halo = 0.4 * Math.exp(-d / 9);
+            lr += halo * haloC[0];
+            lg += halo * haloC[1];
+            lb += halo * haloC[2];
           }
-          // flash: bright silhouette + glow
-          const fa = c * 0.9 + (1 - c) * 0.7 * Math.exp(-dOut / 14);
-          if (fa > 0.002) {
-            F[o] = 255 * flashC[0];
-            F[o + 1] = 255 * flashC[1];
-            F[o + 2] = 255 * flashC[2];
-            F[o + 3] = 255 * fa;
+          // flash (drawn additively): light = colour x alpha, so it is stored as its hue at
+          // alpha = its brightest channel (clipped at 1)
+          const lm = lr > lg ? (lr > lb ? lr : lb) : lg > lb ? lg : lb;
+          if (lm > 0.002) {
+            F[o] = (255 * lr) / lm;
+            F[o + 1] = (255 * lg) / lm;
+            F[o + 2] = (255 * lb) / lm;
+            F[o + 3] = 255 * (lm < 1 ? lm : 1);
           }
           // rim only (cold glint far away)
           const ra = Math.min(1, Math.exp(-((d / 2.8) ** 2)) + 0.3 * Math.exp(-Math.abs(d) / 9));
@@ -995,17 +1080,14 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
           }
         }
       }
-      const toCanvas = (img) => {
-        const c = makeCanvas(w, h);
-        c.getContext('2d').putImageData(img, 0, 0);
-        return c;
-      };
       const body = toCanvas(bodyImg);
       const flash = toCanvas(flashImg);
       const rimSp = toCanvas(rimImg);
       const body1 = halfOf(body);
       const flash1 = halfOf(flash);
       const rim1 = halfOf(rimSp);
+      const iw = ix1 - ix0;
+      const ih = iy1 - iy0;
       return {
         ox, oy, w, h,
         cx: L.center[0] * kx,
@@ -1018,6 +1100,8 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
         rim: [rimSp, rim1, halfOf(rim1)],
       };
     });
+    if (sheenCanvas) sheenCanvas.width = sheenCanvas.height = 0;
+    sheenCanvas = toCanvas(sheenImg);
   }
 
   function buildSizeDependent() {
@@ -1230,18 +1314,29 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
 
   const poseTmp = {};
   const order = [0, 1, 2, 3, 4, 5];
-  const place = { x: 0, y: 0, w: 0, h: 0, s: 1, lvl: 0 };
+  const newPlace = () => ({ x: 0, y: 0, w: 0, h: 0, s: 1, lvl: 0, gx: 0, gy: 0 });
+  const place = newPlace();
+  const placeOpen = newPlace();
+  // A letter flies along its own view ray, as in the WebGL tier (letters.js placeSample): its anchor
+  // (the centre of its box) stays on the ray through its final position, so on screen it grows with
+  // perspective about a fixed point and lands exactly on its coordinates, never sliding across the
+  // letters already stamped. Only the camera push moves the anchor (sa = 1 once the push is over).
+  // The lateral arc and the impact vibration are offsets at the letter's depth (scaled by s).
   function placeLetter(i, pose, out) {
     const sp = sprites[i];
-    const s = D / (D + cam.push - (pose.z || 0));
-    const offX = ((pose.ox || 0) + (pose.vx || 0)) * kxw;
-    const offY = -((pose.oy || 0) + (pose.vy || 0)) * kyw;
+    const z = pose.z || 0;
+    const s = D / (D + cam.push - z);           // perspective scale of the letter
+    const sa = (D - z) / (D + cam.push - z);    // scale of its anchor about the frame centre
+    const offX = ((pose.ox || 0) + (pose.vx || 0)) * kxw * s;
+    const offY = -((pose.oy || 0) + (pose.vy || 0)) * kyw * s;
     const fx = Math.cos(pose.ry || 0);
     const fy = Math.cos(pose.rx || 0);
-    screenOf(sp.cx + offX, sp.cy + offY, s, tmp2);
+    screenOf(sp.cx, sp.cy, sa, tmp2);
+    tmp2[0] += cam.roll ? offX * cam.cr - offY * cam.sr : offX;
+    tmp2[1] += cam.roll ? offX * cam.sr + offY * cam.cr : offY;
     const sw = s * fx;
     const sh = s * fy;
-    if (!cam.roll && Math.abs(s - 1) < 2e-4 && Math.abs(offX) < 0.02 && Math.abs(offY) < 0.02 && fx > 0.99999 && fy > 0.99999) {
+    if (!cam.roll && Math.abs(s - 1) < 2e-4 && Math.abs(sa - 1) < 2e-4 && Math.abs(offX) < 0.02 && Math.abs(offY) < 0.02 && fx > 0.99999 && fy > 0.99999) {
       out.x = sp.ox;
       out.y = sp.oy;
       out.w = sp.w;
@@ -1259,9 +1354,90 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     out.gy = tmp2[1] + (sp.gy - sp.cy) * sh;
   }
 
+  // farthest distance a corner of the placed sprite moves between two placements (px)
+  function cornerTravel(p, q) {
+    const dx0 = p.x - q.x;
+    const dy0 = p.y - q.y;
+    const dx1 = dx0 + p.w - q.w;
+    const dy1 = dy0 + p.h - q.h;
+    return Math.sqrt(Math.max(dx0 * dx0, dx1 * dx1) + Math.max(dy0 * dy0, dy1 * dy1));
+  }
+
+  // Motion blur while a letter moves (flight, landing overshoot, vibration), as in letters.js:
+  // n sub-frame poses spread over the shutter, n = ceil(edge travel / 2 px) clamped to 1..8, each
+  // with weight 1/n. The copies are summed ('lighter', premultiplied, alpha / n each) into a scratch
+  // canvas that is then laid over the frame, so the result is the mean of the n "copy over frame"
+  // images: a smooth blur, no stacked echo outlines.
+  const BLUR_MAX = 8;
+  const blurPlace = Array.from({ length: BLUR_MAX }, newPlace);
+  const blurAlpha = new Float64Array(BLUR_MAX);
+  const blurFlash = new Float64Array(BLUR_MAX);
+  let blurCanvas = null;
+  let blurCtx = null;
+  function drawBlurred(i, pose, t, ns, dim, shutter, lvlBias) {
+    const sp = sprites[i];
+    // stratified sub-frame times with a deterministic jitter (letters.js): leftover banding becomes grain
+    const jit = Math.abs(Math.sin(t * 12.9898 + i * 78.233) * 43758.5453) % 1;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (let k = 0; k < ns; k++) {
+      let pk = letterPose(i, t - ((k + jit) / ns) * shutter, poseTmp);
+      if (!pk.visible) pk = pose;
+      const pl = blurPlace[k];
+      placeLetter(i, pk, pl);
+      if (lvlBias) pl.lvl = Math.min(2, pl.lvl + lvlBias);
+      blurAlpha[k] = clamp01((pk.alpha || 0) * dim) / ns;
+      blurFlash[k] = ((pk.flash || 0) * dim) / ns;
+      if (pl.x < x0) x0 = pl.x;
+      if (pl.y < y0) y0 = pl.y;
+      if (pl.x + pl.w > x1) x1 = pl.x + pl.w;
+      if (pl.y + pl.h > y1) y1 = pl.y + pl.h;
+    }
+    const bx = Math.max(0, Math.floor(x0));
+    const by = Math.max(0, Math.floor(y0));
+    const bw = Math.min(W, Math.ceil(x1)) - bx;
+    const bh = Math.min(H, Math.ceil(y1)) - by;
+    if (bw <= 0 || bh <= 0) return;
+    if (!blurCanvas || blurCanvas.width < bw || blurCanvas.height < bh) {
+      const cw = Math.max(bw, blurCanvas ? blurCanvas.width : 0);
+      const chh = Math.max(bh, blurCanvas ? blurCanvas.height : 0);
+      if (blurCanvas) blurCanvas.width = blurCanvas.height = 0;
+      blurCanvas = makeCanvas(cw, chh);
+      blurCtx = blurCanvas.getContext('2d');
+    }
+    const g = blurCtx;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, bw, bh);
+    g.globalCompositeOperation = 'lighter';
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'low';
+    for (let k = 0; k < ns; k++) {
+      if (blurAlpha[k] < 1e-4) continue;
+      const pl = blurPlace[k];
+      g.globalAlpha = blurAlpha[k];
+      g.drawImage(sp.body[pl.lvl], pl.x - bx, pl.y - by, pl.w, pl.h);
+    }
+    ctx.globalAlpha = 1;
+    ctx.drawImage(blurCanvas, 0, 0, bw, bh, bx, by, bw, bh);
+    // the impact flash is additive: every sample adds its own share straight onto the frame
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < ns; k++) {
+      if (blurFlash[k] < 5e-4) continue;
+      const pl = blurPlace[k];
+      ctx.globalAlpha = clamp01(blurFlash[k]);
+      ctx.drawImage(sp.flash[pl.lvl], pl.x, pl.y, pl.w, pl.h);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
   function drawLetters(state, t) {
     const L = state.letters;
     const dim = state.wordDim == null ? 1 : state.wordDim;
+    const shutter = TUNING.letterShutter;
     // far letters first (in-flight letters pass behind the landed ones)
     for (let a = 1; a < 6; a++) {
       const v = order[a];
@@ -1278,41 +1454,48 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       if (!pose || !pose.visible) continue;
       const sp = sprites[i];
       const alpha = (pose.alpha || 0) * dim;
-      // motion blur: fainter copies at slightly earlier poses while in flight
-      if (!pose.landed && alpha > 0.002) {
-        for (let k = 3; k >= 1; k--) {
-          const q = letterPose(i, t - k * 0.008, poseTmp);
-          const qa = (q.alpha || 0) * dim * (0.62 - 0.14 * k);
-          if (!q.visible || qa < 0.003) continue;
-          placeLetter(i, q, place);
-          ctx.globalAlpha = qa;
+      placeLetter(i, pose, place);
+      // sub-frame samples while the letter moves (letters.js: impact - approach - shutter .. +0.3 s)
+      let ns = 1;
+      let lvlBias = 0;
+      const a = t - BEATS.impacts[i];
+      if (alpha > 0.002 && a > -BEATS.approach - shutter && a < 0.3) {
+        const q = letterPose(i, t - shutter, poseTmp);
+        placeLetter(i, q.visible ? q : pose, placeOpen);
+        const travel = cornerTravel(place, placeOpen);
+        ns = clamp(Math.ceil(travel / 2), 1, BLUR_MAX);
+        // copies further apart than 3 px (large canvases, last frames of the flight) come from the
+        // next, softer mip level so the gaps between them do not show as steps
+        lvlBias = travel / ns > 3 ? 1 : 0;
+      }
+      const flash = pose.flash || 0;
+      if (ns > 1) {
+        drawBlurred(i, pose, t, ns, dim, shutter, lvlBias);
+      } else {
+        if (alpha > 0.002) {
+          ctx.globalAlpha = clamp01(alpha);
           ctx.drawImage(sp.body[place.lvl], place.x, place.y, place.w, place.h);
         }
-      }
-      placeLetter(i, pose, place);
-      if (alpha > 0.002) {
-        ctx.globalAlpha = clamp01(alpha);
-        ctx.drawImage(sp.body[place.lvl], place.x, place.y, place.w, place.h);
+        if (flash > 0.004) {
+          // impact flash: white-hot rim, the glass lit in its own colour
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = clamp01(flash * dim);
+          ctx.drawImage(sp.flash[place.lvl], place.x, place.y, place.w, place.h);
+          ctx.globalCompositeOperation = 'source-over';
+        }
       }
       const glint = pose.glint || 0;
-      const flash = pose.flash || 0;
-      if (glint > 0.003 || flash > 0.004) {
+      if (glint > 0.003) {
+        // a cold reflection along the rim while the body is still invisible, plus a star
         ctx.globalCompositeOperation = 'lighter';
-        if (flash > 0.004) {
-          ctx.globalAlpha = clamp01(flash * 0.85 * dim);
-          ctx.drawImage(sp.flash[place.lvl], place.x, place.y, place.w, place.h);
-        }
-        if (glint > 0.003) {
-          // a cold reflection along the rim while the body is still invisible, plus a star
-          ctx.globalAlpha = clamp01(glint * 0.55 * (1 - alpha));
-          ctx.drawImage(sp.rim[place.lvl], place.x, place.y, place.w, place.h);
-          const size = (120 + 140 * glint) * kx * (0.55 + 0.45 * place.s);
-          ctx.globalAlpha = clamp01(glint);
-          ctx.drawImage(starSprite, place.gx - size / 2, place.gy - size / 2, size, size);
-          const gs = size * 0.6;
-          ctx.globalAlpha = clamp01(glint * 0.5);
-          ctx.drawImage(glowSprite, place.gx - gs / 2, place.gy - gs / 2, gs, gs);
-        }
+        ctx.globalAlpha = clamp01(glint * 0.55 * (1 - alpha));
+        ctx.drawImage(sp.rim[place.lvl], place.x, place.y, place.w, place.h);
+        const size = (120 + 140 * glint) * kx * (0.55 + 0.45 * place.s);
+        ctx.globalAlpha = clamp01(glint);
+        ctx.drawImage(starSprite, place.gx - size / 2, place.gy - size / 2, size, size);
+        const gs = size * 0.6;
+        ctx.globalAlpha = clamp01(glint * 0.5);
+        ctx.drawImage(glowSprite, place.gx - gs / 2, place.gy - gs / 2, gs, gs);
         ctx.globalCompositeOperation = 'source-over';
       }
     }
@@ -1357,12 +1540,48 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  // Word sheen, as letters.js: a narrow reflection runs across the finished word along
+  // x + 0.42 y = S (reference px), profile exp(-(offset / 24)^2). Its light (built with the
+  // sprites: what letters.js adds at the band centre, mostly on the rims) is cut to the band
+  // by a gradient and added.
   function drawSheen(state) {
     const amt = (state.wordSheenAmt || 0) * (state.wordDim == null ? 1 : state.wordDim);
-    if (amt < 0.003) return;
-    const L = meta.letters;
-    const xr = mix(L[0].ink[0], L[5].ink[2], state.wordSheen);
-    drawBand(lettersMask.canvas, xr * kx, 0.055 * W, 0.36, amt * 0.6, 'rgba(225,238,255,', 'rgba(255,255,255,');
+    if (amt < 0.003 || !sheenCanvas) return;
+    const S = state.wordSheen * (REF_W + 600) - 300;
+    const bc = bandCanvas;
+    const bh = bc.height;
+    const y0 = bc.y0;
+    const F = 2.6;                      // band half-extent, in units of the profile
+    const x0 = Math.max(0, Math.floor((S - (0.42 * (y0 + bh)) / ky - F * 24) * kx));
+    const x1 = Math.min(W, x0 + bc.width, Math.ceil((S - (0.42 * y0) / ky + F * 24) * kx));
+    const w = x1 - x0;
+    if (w <= 0) return;
+    const g = bc.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, w, bh);
+    g.drawImage(sheenCanvas, x0, 0, w, bh, 0, 0, w, bh);
+    // f = (x / kx + 0.42 y / ky - S) / 24 is linear in band px: a gradient along its normal
+    const a = 1 / (24 * kx);
+    const b = 0.42 / (24 * ky);
+    const n2 = a * a + b * b;
+    const vc = bh * 0.5;
+    const uc = kx * (S - (0.42 * (y0 + vc)) / ky) - x0;
+    const gr = g.createLinearGradient(uc - (a * F) / n2, vc - (b * F) / n2, uc + (a * F) / n2, vc + (b * F) / n2);
+    for (let k = 0; k <= 26; k++) {
+      const f = F * ((2 * k) / 26 - 1);
+      gr.addColorStop(k / 26, `rgba(0,0,0,${Math.exp(-f * f).toFixed(4)})`);
+    }
+    g.globalCompositeOperation = 'destination-in';
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, bh);
+    g.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = clamp01(amt);
+    ctx.drawImage(bc, 0, 0, w, bh, x0, y0, w, bh);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   function drawRings(state, t) {
@@ -1720,17 +1939,28 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     }
   }
 
-  /* ---- point layer: the landed silhouette outline glows until the figure has filled in */
+  /* ---- point layer: glints on the landed silhouette outline until the face has landed */
   const silIdx = Int32Array.from(silList);
   const silRGB = Float32Array.from(silColList);
+  // per outline particle (silGlint() in particles.js): every cell keeps a faint share of the rim
+  // light, a few burn brighter (h^6), and those twinkle at their own rate and phase
+  const silH6 = new Float32Array(silIdx.length);
+  const silTw = new Float32Array(silIdx.length * 2);
+  for (let k = 0; k < silIdx.length; k++) {
+    const h = rnd(9, silIdx[k], 0);
+    const h2 = h * h;
+    silH6[k] = h2 * h2 * h2;
+    silTw[k * 2] = 1.3 + 2.4 * rnd(9, silIdx[k], 1);
+    silTw[k * 2 + 1] = TWO_PI * rnd(9, silIdx[k], 2);
+  }
+  const SIL_GAIN = 0.75;              // added level (0..1) of a cell's glint at full weight, x silRGB
   const silPt = [0, 0];
   function splatSilhouette(d, t) {
     const g = silhouetteGlow(t);
     if (g < 0.002 || t < tLandMin) return;
-    const res = W / 1280;
-    const rad = 3.2 * res;
-    // energy per particle scales with the area of the line so it looks the same at every size
-    const gain = 255 * 6 * g * res * res;
+    // the glint covers the particle's own mosaic cell (no enlargement): splat energy = level x area
+    const cell = step * kx * cam.s0;
+    const gain = 255 * SIL_GAIN * g * cell * cell;
     for (let k = 0; k < silIdx.length; k++) {
       const j = silIdx[k];
       const age = t - pTl[j];
@@ -1739,10 +1969,13 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       const X = silPt[0];
       const Y = silPt[1];
       if (X < -8 || Y < -8 || X > W + 8 || Y > H + 8) continue;
-      const q = gain * (age < LAND_FADE ? smoothstep(0, LAND_FADE, age) : 1);
+      const s = 0.5 + 0.5 * Math.sin(t * silTw[k * 2] + silTw[k * 2 + 1]);
+      const s2 = s * s;
+      const w = 0.15 + 0.85 * silH6[k] * (0.3 + 0.7 * s2 * s2);
+      const q = gain * w * (age < LAND_FADE ? smoothstep(0, LAND_FADE, age) : 1);
       const k3 = k * 3;
-      if (rad > 1.4) splatDisc(d, W, H, X, Y, rad, silRGB[k3] * q, silRGB[k3 + 1] * q, silRGB[k3 + 2] * q);
-      else splatBox(d, W, H, X, Y, Math.max(1.05, 2 * rad), silRGB[k3] * q, silRGB[k3 + 1] * q, silRGB[k3 + 2] * q);
+      if (cell > 1.05) splatBox(d, W, H, X, Y, cell, silRGB[k3] * q, silRGB[k3 + 1] * q, silRGB[k3 + 2] * q);
+      else splatPoint(d, W, H, X, Y, silRGB[k3] * q, silRGB[k3 + 1] * q, silRGB[k3 + 2] * q);
     }
   }
 
@@ -1847,6 +2080,11 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       g.fillStyle = gr;
       g.fillRect(0, 0, W, W);
       g.setTransform(1, 0, 0, 1, 0, 0);
+      // the glass letters are the reference's own: as in post.js the vignette darkens only the
+      // space around them (the letters mask is white in this layer)
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(lettersMask.canvas, 0, 0, W, H);
       vignetteKey = key;
     }
     ctx.globalCompositeOperation = 'multiply';
@@ -1957,14 +2195,15 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   }
 
   function dispose() {
-    for (const c of [refCanvas, refMasked, vignetteCanvas, featherCanvas, bandCanvas, mosaicCanvas, ptsCanvas, hazeSlots[0].canvas, hazeSlots[1].canvas]) {
+    for (const c of [refCanvas, refMasked, vignetteCanvas, featherCanvas, bandCanvas, sheenCanvas, mosaicCanvas, ptsCanvas, blurCanvas, hazeSlots[0].canvas, hazeSlots[1].canvas]) {
       if (c) c.width = c.height = 0;
     }
     if (sprites) {
       for (const s of sprites) for (const c of [...s.body, ...s.flash, ...s.rim]) c.width = c.height = 0;
     }
     sprites = null;
-    refCanvas = refMasked = vignetteCanvas = featherCanvas = bandCanvas = ptsCanvas = null;
+    refCanvas = refMasked = vignetteCanvas = featherCanvas = bandCanvas = sheenCanvas = ptsCanvas = blurCanvas = null;
+    blurCtx = null;
     ptsImg = pts32 = ptsCtx = null;
     for (const sl of hazeSlots) {
       sl.canvas = null;

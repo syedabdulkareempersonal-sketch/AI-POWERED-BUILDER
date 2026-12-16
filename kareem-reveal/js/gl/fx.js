@@ -106,9 +106,13 @@ export function createBackground(meta, lettersTex) {
         vec2 p = vUv;
         vec3 col = vec3(0.0);
         // light spilled by the glass word: crimson on the left, cyan on the right
-        float band = exp(-pow((p.y - 0.53) / 0.36, 2.0));
-        col += vec3(0.62, 0.015, 0.05) * exp(-pow((p.x - 0.12) / 0.34, 2.0)) * band * uHaze * 0.011;
-        col += vec3(0.02, 0.26, 0.55) * exp(-pow((p.x - 0.88) / 0.34, 2.0)) * band * uHaze * 0.011;
+        // Gaussians as d * d: pow() is undefined for a negative base
+        float by = (p.y - 0.53) / 0.36;
+        float lx = (p.x - 0.12) / 0.34;
+        float rx = (p.x - 0.88) / 0.34;
+        float band = exp(-by * by);
+        col += vec3(0.62, 0.015, 0.05) * exp(-lx * lx) * band * uHaze * 0.011;
+        col += vec3(0.02, 0.26, 0.55) * exp(-rx * rx) * band * uHaze * 0.011;
         // intro: a controlled horizontal light sweep
         if (uSweepAmt > 0.0) {
           float dx = (p.x - uSweep) * uAspect;
@@ -130,7 +134,8 @@ export function createBackground(meta, lettersTex) {
           float dist = length(d);
           float R = 0.03 + r.z * 0.85 - 0.25 * r.z * r.z;
           float w = 0.008 + 0.03 * r.z;
-          float ring = exp(-pow((dist - R) / w, 2.0)) * exp(-r.z / 0.3);
+          float rd = (dist - R) / w;
+          float ring = exp(-rd * rd) * exp(-r.z / 0.3);
           col += uRingCol[i] * ring * 0.05 * r.w * (1.0 - glass);
         }
         gl_FragColor = vec4(col, 1.0);
@@ -200,7 +205,8 @@ void main() {
   float resNorm = pow(diam0 * uPxScale / diam, 2.0);
   // light: the intro sweep catches the dust it passes
   float sx = clip.x / clip.w * 0.5 + 0.5;
-  float catchLight = exp(-pow((sx - uSweep) * 1.7778 / 0.11, 2.0)) * uSweepAmt;
+  float cx = (sx - uSweep) * 1.7778 / 0.11;
+  float catchLight = exp(-cx * cx) * uSweepAmt;
   float twinkle = 0.6 + 0.4 * sin(uTime * (0.7 + 2.3 * aSeed2.y) + ph * 3.0);
   float energy = pow((size + 1.0) / diam0, 2.0) * resNorm;
   vAmp = uAmount * (0.07 + 0.2 * aSeed2.x) * twinkle * (1.0 + 4.0 * catchLight) * max(energy, 0.02 * resNorm);

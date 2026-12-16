@@ -67,7 +67,8 @@ const api = {
 };
 window.__kareem = api;
 
-const clock = { t: 0, playing: false, last: 0, ended: false };
+// dirty: the frame on screen is stale (seek, resize, the end): draw once even when not playing
+const clock = { t: 0, playing: false, last: 0, ended: false, dirty: false };
 
 /* ------------------------------------------------------------------ layout */
 function layout(engine) {
@@ -124,20 +125,29 @@ function hideLoader() {
 }
 
 /* ------------------------------------------------------------------ boot */
+// one time in each part of the sequence (letters in flight, swarm, assembly, final hold):
+// three.js compiles and links each program on its first draw, so a tier only counts as
+// started once it has drawn all of them without an error
+const PROBE_TIMES = [4, 12, 16, 24];
+
 async function boot() {
   const caps = detectCapabilities(params.get('tier'));
   api.caps = caps;
-  let tier = caps.tier;
   if (!window.gsap) throw new Error('GSAP failed to load');
   const tl = createTimeline(window.gsap);
 
   let assets;
-  let engine;
+  let engine = null;
+  const renderFrame = (t, dt) => {
+    const state = tl.seek(t);
+    engine.render(state, t, dt);
+    if (hud) updateHud(state, t);
+  };
+
   // try the preferred tier, then fall back (full -> lite -> canvas)
-  const order = tier === 'full' ? ['full', 'lite', 'canvas'] : tier === 'lite' ? ['lite', 'canvas'] : ['canvas'];
+  const order = caps.tier === 'full' ? ['full', 'lite', 'canvas'] : caps.tier === 'lite' ? ['lite', 'canvas'] : ['canvas'];
   let lastErr;
   for (const candidate of order) {
-    if (lastErr) freshCanvas();
     try {
       const ptier = TIERS[candidate].particles;
       if (!assets || assets.particleTier !== ptier) {
@@ -146,25 +156,36 @@ async function boot() {
       }
       api.tier = candidate;
       engine = await createEngine(candidate, assets);
-      tier = candidate;
+      layout(engine);
+      // a frame is a pure function of t, so the probes leave nothing behind (the loader
+      // still covers the stage)
+      for (const t of PROBE_TIMES) renderFrame(t, 0);
+      if (engine.finish) await engine.finish();
+      if (engine.errors && engine.errors.length) throw new Error(engine.errors[0]);
       break;
     } catch (e) {
       lastErr = e;
       onError(`tier ${candidate} failed: ${e && e.message}`);
+      if (engine) {
+        try {
+          if (engine.dispose) engine.dispose();
+          if (engine.renderer && engine.renderer.forceContextLoss) engine.renderer.forceContextLoss();
+        } catch (e2) {
+          /* the next tier starts on a fresh canvas anyway */
+        }
+      }
       engine = null;
+      freshCanvas();
     }
   }
   if (!engine) throw lastErr || new Error('no renderer available');
-  document.documentElement.dataset.tier = tier;
+  document.documentElement.dataset.tier = api.tier;
 
-  layout(engine);
-  window.addEventListener('resize', () => layout(engine));
-
-  const renderFrame = (t, dt) => {
-    const state = tl.seek(t);
-    engine.render(state, t, dt);
-    if (hud) updateHud(state, t);
-  };
+  // resizing clears the canvas: redraw even when paused
+  window.addEventListener('resize', () => {
+    layout(engine);
+    clock.dirty = true;
+  });
 
   /* capture API */
   api.renderAt = async (t) => {
@@ -175,7 +196,9 @@ async function boot() {
   api.seek = (t) => {
     clock.t = Math.max(0, Math.min(DURATION, t));
     clock.ended = clock.t >= DURATION;
-    renderFrame(clock.t, 0);
+    // the playback loop draws it; capture mode has no loop
+    if (CAPTURE) renderFrame(clock.t, 0);
+    else clock.dirty = true;
   };
   api.play = () => {
     if (clock.ended) clock.t = 0;
@@ -207,6 +230,8 @@ async function boot() {
   }
 
   /* playback loop */
+  // the frame rate (adapt, HUD) is measured on the real RAF intervals; only the timeline step
+  // is clamped, so a stall never jumps the sequence by more than 0.1 s
   let fpsAcc = 0;
   let fpsN = 0;
   let fps = 0;
@@ -214,7 +239,8 @@ async function boot() {
     requestAnimationFrame(loop);
     let dt = 0;
     if (clock.playing) {
-      dt = Math.min(0.1, Math.max(0, (now - clock.last) / 1000));
+      const raw = (now - clock.last) / 1000;
+      dt = Math.min(0.1, Math.max(0, raw));
       clock.last = now;
       clock.t += dt;
       if (clock.t >= DURATION) {
@@ -223,21 +249,27 @@ async function boot() {
           clock.t = DURATION;
           clock.playing = false;
           clock.ended = true;
+          clock.dirty = true; // draw the last frame once
           replayBtn && replayBtn.classList.add('is-visible');
         }
       }
-      fpsAcc += dt;
-      fpsN++;
-      if (fpsAcc > 0.5) {
-        fps = fpsN / fpsAcc;
-        fpsAcc = 0;
-        fpsN = 0;
-        engine.adapt && engine.adapt(fps);
+      // the first interval after play() can be <= 0 (RAF stamps the frame start)
+      if (raw > 0) {
+        if (engine.frameTime) engine.frameTime(raw * 1000, clock.t);
+        fpsAcc += raw;
+        fpsN++;
+        if (fpsAcc > 0.5) {
+          fps = fpsN / fpsAcc;
+          fpsAcc = 0;
+          fpsN = 0;
+          if (engine.adapt) engine.adapt(fps);
+        }
       }
     }
-    if (clock.playing || clock.dirty || clock.ended) {
-      renderFrame(clock.t, dt);
+    // a paused, finished or reduced-motion frame does not change: draw only what is new
+    if (clock.playing || clock.dirty) {
       clock.dirty = false;
+      renderFrame(clock.t, dt);
     }
     api.fps = fps;
   };
@@ -265,6 +297,7 @@ async function boot() {
       clock.dirty = true;
     } else if (e.key === 'd' || e.key === 'D') {
       hud && hud.classList.toggle('is-visible');
+      clock.dirty = true; // refresh the HUD text when paused
     }
   });
   document.addEventListener('visibilitychange', () => {

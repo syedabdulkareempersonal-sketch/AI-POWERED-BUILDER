@@ -42,7 +42,14 @@ float glintGain(vec2 key) {
   float b = hash42(key + vec2(71.3, 5.9)).x;
   return 0.05 + 2.6 * b * b * b * b * b * b;
 }
-// world point -> letters-mask uv, along the view ray onto the picture plane
+// world point -> letters-mask uv, along the view ray onto the picture plane. GPUs without
+// vertex texture units (some WebGL1 devices) cannot sample the mask in the lite vertex
+// shader: there the swarm simply stays in front of the glass
+#ifdef NO_VTF
+float behindGlass(vec3 p) {
+  return 1.0;
+}
+#else
 uniform sampler2D uLetters;
 float behindGlass(vec3 p) {
   float k = cameraPosition.z / max(cameraPosition.z - p.z, 1e-3);
@@ -50,14 +57,24 @@ float behindGlass(vec3 p) {
   float m = texture2D(uLetters, vec2(q.x / ${(2 * HALF_W).toFixed(4)} + 0.5, 0.5 - q.y / ${(2 * HALF_H).toFixed(4)})).r;
   return 1.0 - 0.85 * m * smoothstep(0.0, -0.06, p.z);
 }
-// the silhouette outline lands first and glows with the reference's rim lights (crimson
-// from the left, cyan from the right) until the figure has filled in
+#endif
+// the silhouette outline lands first and catches the reference's rim lights (crimson
+// from the left, cyan from the right) until the face has landed
 uniform float uSilGlow;
 vec3 rimTint(float x) {
   return mix(vec3(1.0, 0.1, 0.18), vec3(0.22, 0.82, 1.0), smoothstep(-0.3, 0.3, x - 0.025));
 }
+// kept under the 0.8 tone-curve shoulder and the bloom threshold (max channel 0.7)
 vec3 silColor(float x) {
-  return rimTint(x) * 1.5 + vec3(0.5, 0.55, 0.6);
+  return rimTint(x) * 0.5 + vec3(0.167, 0.183, 0.2);
+}
+// share of that light on one landed outline cell: discrete glints, not a stroke. Every cell
+// keeps a faint share, a few burn brighter (h^6), and those twinkle on their own phase
+float silGlint(vec4 r, float t) {
+  float h2 = r.x * r.x;
+  float s = 0.5 + 0.5 * sin(t * (1.3 + 2.4 * r.y) + 6.2831853 * r.z);
+  float s2 = s * s;
+  return 0.15 + 0.85 * h2 * h2 * h2 * (0.3 + 0.7 * s2 * s2);
 }
 // colour a particle takes on as it nears its target: the target colour, but never darker
 // than the rim light, so particles bound for the dark suit and beard stay visible until
@@ -180,10 +197,10 @@ void main() {
   if (uPass < 0.5) {
     float a = land * vis;
     if (a < 0.003) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-    float sil = aMeta.y < 0.5 ? uSilGlow : 0.0;
+    float sil = aMeta.y < 0.5 ? uSilGlow * silGlint(hash42(key + vec2(53.1, 17.7)), uTime) : 0.0;
     vec4 cN = projectionMatrix * viewMatrix * vec4(pn.xyz, 1.0);
     vec2 sN = (cN.xy / cN.w * 0.5 + 0.5) * uViewport;
-    vec2 s = sN + position.xy * (0.5 * uCellPx * (1.0 + 0.8 * sil));
+    vec2 s = sN + position.xy * (0.5 * uCellPx);
     gl_Position = vec4((s / uViewport * 2.0 - 1.0) * cN.w, cN.z, cN.w);
     vColor = tgt + sil * silColor(pn.x) + landFlash(land, pn.x);
     vAmp = a;
@@ -391,8 +408,11 @@ function createFull(renderer, P, sdf, lettersTex) {
 }
 
 /* ================================================================== lite tier */
-const LITE_VERT = (useSdf) => /* glsl */ `
+// vtf: the GPU can sample textures in the vertex stage (MAX_VERTEX_TEXTURE_IMAGE_UNITS > 0);
+// without it the program must not touch a sampler, or it fails to link
+const LITE_VERT = (useSdf, vtf) => /* glsl */ `
 ${useSdf ? '#define USE_PERSON_SDF' : ''}
+${vtf ? '' : '#define NO_VTF'}
 attribute vec4 aTS;
 attribute vec4 aInfo;
 attribute vec4 aColor;
@@ -422,8 +442,8 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(m.pos, 1.0);
   vec3 tgt = srgbToLinear(aColor.rgb);
   if (uPass < 0.5) {
-    float sil = aInfo.x < 0.5 ? uSilGlow : 0.0;
-    gl_PointSize = uCellPx * (1.0 + 0.8 * sil);
+    float sil = aInfo.x < 0.5 ? uSilGlow * silGlint(hash42(aKey + vec2(53.1, 17.7)), uTime) : 0.0;
+    gl_PointSize = uCellPx;
     vColor = tgt + sil * silColor(m.pos.x) + landFlash(m.land, m.pos.x);
     vAmp = a;
     vSoft = 0.0;
@@ -466,7 +486,7 @@ void main() {
 }
 `;
 
-function createLite(renderer, P, sdf, lettersTex) {
+function createLite(renderer, P, sdf, lettersTex, vertexTextures) {
   const N = P.count;
   const tsArr = new Float32Array(N * 4);
   const keys = new Float32Array(N * 2);
@@ -501,7 +521,7 @@ function createLite(renderer, P, sdf, lettersTex) {
   const make = (pass) =>
     new THREE.ShaderMaterial({
       uniforms: { ...shared, uPass: { value: pass } },
-      vertexShader: LITE_VERT(useSdf),
+      vertexShader: LITE_VERT(useSdf, vertexTextures),
       fragmentShader: LITE_FRAG,
       ...PREMULT_OVER,
     });
@@ -529,10 +549,10 @@ function createLite(renderer, P, sdf, lettersTex) {
 
 /* ================================================================== facade */
 
-export function createParticles(renderer, assets, tier, sdf, lettersTex) {
+export function createParticles(renderer, assets, tier, sdf, lettersTex, vertexTextures = true) {
   const P = assets.particles;
   // the letters mask (shared) lets particles behind the picture plane pass behind the glass
-  const impl = tier === 'full' ? createFull(renderer, P, sdf, lettersTex) : createLite(renderer, P, sdf, lettersTex);
+  const impl = tier === 'full' ? createFull(renderer, P, sdf, lettersTex) : createLite(renderer, P, sdf, lettersTex, vertexTextures);
   const u = impl.shared;
   function update(state, t, view) {
     u.uTime.value = t;

@@ -3,9 +3,10 @@
  *
  *  full    WebGL2 + float render targets  -> GPU position pass, HDR, 160k particles
  *  lite    WebGL without float targets    -> vertex-evaluated particles, LDR, 58k particles
- *  canvas  no WebGL                       -> Canvas2D renderer, 23k particles
+ *  canvas  no WebGL, or WebGL on a        -> Canvas2D renderer, 23k particles
+ *          software rasteriser
  *
- * `?tier=full|lite|canvas` forces a tier (used by QA).
+ * `?tier=full|lite|canvas` forces a tier (used by QA and capture, also on software WebGL).
  */
 export function detectCapabilities(forced) {
   const caps = {
@@ -43,6 +44,10 @@ export function detectCapabilities(forced) {
     /* no WebGL */
   }
 
+  // WebGL on a software rasteriser (no GPU, a blocklisted driver, a VM): it reports every
+  // feature, yet plays the WebGL tiers at a few fps, in slow motion
+  caps.software = /SwiftShader|llvmpipe|lavapipe|softpipe|Software|Basic Render|WARP/i.test(caps.renderer);
+
   let tier;
   if (caps.webgl2 && caps.floatRT && caps.maxTexture >= 4096) tier = 'full';
   else if (caps.webgl2 || caps.webgl1) tier = 'lite';
@@ -50,6 +55,8 @@ export function detectCapabilities(forced) {
   // phones and very weak devices: prefer the lite tier even when float targets exist
   // (fill rate and thermal limits, not features, decide there)
   if (tier === 'full' && (caps.lowMemory || caps.mobile)) tier = 'lite';
+  // the Canvas2D tier is built for a CPU budget; a forced tier (QA, capture) still wins below
+  if (caps.software) tier = 'canvas';
   if (forced && ['full', 'lite', 'canvas'].includes(forced)) {
     if (forced === 'full' && !(caps.webgl2 && caps.floatRT)) tier = caps.webgl2 || caps.webgl1 ? 'lite' : 'canvas';
     else if (forced === 'lite' && !(caps.webgl2 || caps.webgl1)) tier = 'canvas';

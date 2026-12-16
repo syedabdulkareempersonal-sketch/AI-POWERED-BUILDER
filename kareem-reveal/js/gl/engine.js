@@ -17,6 +17,11 @@ import { createBackground, createDust, createSparks } from './fx.js';
 import { createPost } from './post.js';
 import { buildPersonSDF } from './sdf.js';
 
+// glass fragments a flying letter may shade per frame at full quality (device px): no limit at
+// 1080p (the R, the largest quad, peaks at ~12 Mpx with 32 samples), about half the samples at
+// 1080p and DPR 2; each adaptive quality step halves it
+const LETTER_BUDGET = 24e6;
+
 export async function createGLEngine(canvas, assets, tier, opts = {}) {
   const tierInfo = TIERS[tier];
   const renderer = new THREE.WebGLRenderer({
@@ -88,7 +93,7 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
     anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
   });
   const sparks = createSparks(assets.meta);
-  const particles = createParticles(renderer, assets, tier, sdf, lettersTex);
+  const particles = createParticles(renderer, assets, tier, sdf, lettersTex, vertexTextures);
   scene.add(dust.object, letters.group, sparks.object, particles.object);
 
   const post = createPost(renderer, assets, { hdr, bloomLevels: tierInfo.bloomLevels });
@@ -97,16 +102,21 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
   overlayScene.add(finalDust.object);
 
   /* ---------------------------------------------------------- sizing */
-  const view = { width: 1, height: 1, pxScale: 1, cellPx: 2 };
+  // letterBudget: glass fragments one flying letter may shade per frame (its motion-blur
+  // samples x its quad's pixels, see letters.js): unbounded in capture mode, adapt() tightens it
+  const view = { width: 1, height: 1, pxScale: 1, cellPx: 2, letterBudget: opts.capture ? Infinity : LETTER_BUDGET };
   let cssW = 1;
   let cssH = 1;
+  let askedDpr = 1;
   let dpr = 1;
+  let dprCap = Infinity; // lowered by adapt(), so a later window resize cannot undo it
   let quality = 0;
 
   function resize(w, h, pixelRatio) {
     cssW = w;
     cssH = h;
-    dpr = pixelRatio;
+    askedDpr = pixelRatio;
+    dpr = Math.min(pixelRatio, dprCap);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     const bw = Math.max(1, Math.round(w * dpr));
@@ -156,21 +166,70 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
     return new Promise((resolve) => requestAnimationFrame(() => resolve()));
   }
 
-  // progressive degradation for slow devices (never in capture mode)
-  let slow = 0;
+  /* ---------------------------------------------------------- adaptive quality */
+  // Progressive degradation for slow devices, never in capture mode (a captured frame must not
+  // depend on the machine). main.js reports every playback RAF interval (unclamped, ms) to
+  // frameTime() and the frame rate of each ~0.5 s window to adapt(). Slow is judged against the
+  // display itself: its refresh interval is the median interval of the first ~1.5 s of playback
+  // (the black intro, which any device draws at its full rate), and a window is slow only when
+  // its mean interval exceeds 1.5x that and 1/42 s. A 30 Hz display with headroom never
+  // degrades, nor does a 144 Hz one that runs at 90 fps.
+  const intervals = [];
+  let measured = 0;
+  let refresh = 0;
+  let slowReports = 0;
+  let slowRun = 0;
+  const slowMs = () => Math.max(1.5 * refresh, 1000 / 42);
+  // a letter draws motion-blur samples (letters.js) from its approach until it has settled
+  const flights = BEATS.impacts.map((T) => [T - BEATS.approach - TUNING.letterShutter, T + 0.3]);
+  // the largest letter quad at rest, in reference px^2
+  const letterArea = Math.max(...assets.meta.letters.map((L) => (L.box[2] - L.box[0]) * (L.box[3] - L.box[1])));
+
+  function frameTime(ms, t) {
+    if (opts.capture || !(ms > 0)) return;
+    if (!refresh) {
+      intervals.push(ms);
+      measured += ms;
+      if (measured >= 1500 && intervals.length >= 10) {
+        intervals.sort((a, b) => a - b);
+        // no display refreshes slower than 24 Hz: a device too slow even for the intro is
+        // judged against that, not against itself
+        refresh = Math.min(intervals[intervals.length >> 1], 1000 / 24);
+      }
+      return;
+    }
+    // the heavy end of a flight (up to letterMotionSamples glass draws of one letter) lasts
+    // ~0.13 s, far less than a report: 3 slow frames in a row halve the letter budget at once,
+    // never below two samples of the largest letter
+    if (!flights.some(([a, b]) => t > a && t < b)) {
+      slowRun = 0;
+      return;
+    }
+    slowRun = ms > slowMs() ? slowRun + 1 : 0;
+    if (slowRun < 3) return;
+    slowRun = 0;
+    const quadPx = letterArea * (view.height / COMPOSITION.height) ** 2;
+    const next = Math.min(view.letterBudget, TUNING.letterMotionSamples * quadPx) / 2;
+    if (next >= 2 * quadPx) view.letterBudget = next;
+  }
+
   function adapt(fps) {
-    if (opts.capture) return;
-    if (fps < 42) slow++;
-    else slow = Math.max(0, slow - 1);
-    if (slow < 3 || quality >= 3) return;
-    slow = 0;
+    if (opts.capture || !refresh || !(fps > 0)) return;
+    if (1000 / fps > slowMs()) slowReports++;
+    else slowReports = Math.max(0, slowReports - 1);
+    if (slowReports < 3 || quality >= 3) return;
+    slowReports = 0;
     quality++;
+    view.letterBudget = Math.min(view.letterBudget, LETTER_BUDGET / 2 ** quality);
     if (quality === 1) particles.setGlowFraction(0.6);
     if (quality === 2) {
       post.setBloomLevels(post.bloomLevels - 2);
       particles.setGlowFraction(0.4);
     }
-    if (quality === 3 && dpr > 1) resize(cssW, cssH, 1);
+    if (quality === 3) {
+      dprCap = 1;
+      if (dpr > 1) resize(cssW, cssH, askedDpr);
+    }
   }
 
   function dispose() {
@@ -188,6 +247,7 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
     resize,
     render,
     finish,
+    frameTime,
     adapt,
     dispose,
     errors,

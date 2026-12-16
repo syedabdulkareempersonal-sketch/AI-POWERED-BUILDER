@@ -79,7 +79,8 @@ js/gl/fx.js                  background sweep and haze, dust, impact rings, spar
 js/gl/post.js                HDR bloom chain, ripple distortion, chromatic aberration pulse,
                              tone curve, grain; the final refine and restore sweep
 js/gl/sdf.js                 person distance field (exact EDT) for repulsion
-js/canvas/engine2d.js        Canvas2D fallback renderer (same timeline, 23k particles)
+js/canvas/engine2d.js        Canvas2D fallback renderer (same timeline and letter glass,
+                             23k particles)
 tools/                       asset builder, static server, frame capture / MP4 export, QA
 source/                      the reference frame, stored losslessly (input of the asset builder)
 ```
@@ -114,11 +115,23 @@ seekable and deterministic: a frame at `t` is the same whether it is played, scr
 |---|---|---|---|
 | full | WebGL2 + float render targets | 160,812 | GPU position passes (current + previous frame) into float targets, instanced velocity streaks, HDR bloom |
 | lite | WebGL1 or WebGL2 | 58,359 | the same motion evaluated per vertex, point sprites, LDR |
-| canvas | Canvas2D only | 22,952 | software renderer with the same timeline and assembly order |
+| canvas | Canvas2D (no WebGL, or WebGL on a software rasteriser) | 22,952 | CPU renderer with the same timeline, the same letter glass and the same assembly order |
 
-The engine starts at the best tier the device supports and falls back automatically if a tier
-fails to start. Phones default to the lite tier. On slow frames the full tier lowers its own cost
-step by step (glow particles, bloom levels, pixel ratio).
+The engine starts at the best tier the device supports. Phones default to the lite tier, and WebGL
+that runs on a software rasteriser (SwiftShader, llvmpipe, Microsoft Basic Render Driver and the
+like) gets the canvas tier; `?tier=` overrides both. Before the loader lifts, the chosen tier draws
+one probe frame in each part of the sequence (letters in flight, swarm, assembly, final hold), so
+every shader program is compiled and linked up front. A tier that fails to start or to draw a
+probe hands over to the next one (full → lite → canvas).
+
+During playback each tier lowers its own cost when frames are slow. On the WebGL tiers "slow" is
+measured against the display itself: its refresh interval is taken over the first 1.5 s of
+playback (the black intro), and only frames well over it count, so a 30 Hz display with headroom
+never degrades. The steps are glow particles, bloom levels, then a pixel ratio of 1 that stays in
+force across window resizes. Each step also halves how much glass a flying letter may shade per
+frame (its motion-blur samples), and three slow frames in a row during a letter's flight halve
+that budget at once. The canvas tier lowers its internal resolution instead. Capture mode never
+adapts: a captured frame does not depend on the machine.
 
 ## Capture, video and QA
 

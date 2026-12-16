@@ -10,7 +10,7 @@ capturing frames, exporting video and running the automated checks.
 | `person_alpha.png` | person alpha matte of the reference, 2720x1530, 8-bit. It is the input for `--person`. |
 | `serve.cjs` | tiny static server with correct MIME types and no caching |
 | `capture.cjs` | deterministic frame capture through `window.__kareem.renderAt(t)` and MP4 export |
-| `qa.cjs` + `qa_metrics.py` | automated quality checks a-i, written out as a JSON and Markdown report |
+| `qa.cjs` + `qa_metrics.py` | automated quality checks a-k, written out as a JSON and Markdown report |
 
 ## Requirements
 
@@ -156,20 +156,29 @@ and use `--resume` if they get interrupted.
 ```sh
 node tools/qa.cjs --tier full                       # full sampling (0.1 s): ~290 frames at 960x540 + 2 at 1080p
 node tools/qa.cjs --tier canvas --quick             # 0.25 s sampling: ~130 frames
-node tools/qa.cjs --tier lite --checks cd           # only some checks (a-i)
+node tools/qa.cjs --tier lite --checks cd           # only some checks (a-k)
 node tools/qa.cjs --tier full --reuse-frames        # re-evaluate the last run's frames (refused if any project file changed)
+node tools/qa.cjs --tier full --checks ak --gpu     # real-time playback on a machine with a GPU
 KAREEM_PY=/path/to/python node tools/qa.cjs ...     # python with numpy/scipy/Pillow
+python3 tools/qa_metrics.py faults --job tools/qa-report/job.json   # check j against injected faults
 ```
 
 The report goes to `tools/qa-report/` by default (`--out <dir>`). It contains:
 
 * `report.md`: a summary table, warnings, a contact sheet, and details and images for each check.
 * `report.json`: machine readable, including every threshold value.
-* `images/`, plus `frames/`, which is git-ignored.
+* `playback.json`: every frame interval check k recorded.
+* `images/` (among them `j_glass.png` and `k_frame_times.png`), plus `frames/`, which is git-ignored.
 
 Exit codes: **0** means every check passed, **1** means at least one failed, **2** means the harness
 could not run. QA frames are 960x540 (`--qa-size`). The final-frame check renders at 1920x1080
-(`--final-size`).
+(`--final-size`). Check k plays the page in real time at 1920x1080 (`--play-size`, `--play-dpr`); with
+`--quick` it plays one window of each phase and jumps between them. It always plays live, even with
+`--reuse-frames`. The default is every check, `--checks abcdefghijk`.
+
+Run time on this sandbox's SwiftShader, with `--quick`: canvas about 40 s, lite about 1.5 min, full
+about 2.5 min. Check k accounts for 10 s (canvas) to 1 min (full) of that, and 0.5 to 2.7 min when it
+plays the whole 30 s.
 
 Python is found in this order: `--python`, `$KAREEM_PY`, the QA venv
 `/tmp/claude-0/s/939854265010/scratchpad/venv/bin/python` (sandbox only), then `python3`. The interpreter
@@ -186,6 +195,8 @@ must import numpy, scipy and PIL.
 | g | portrait (19.7 s; face at 16.4 s) | Inside `person-mask` (alpha > 0.5), after a 6 ref-px blur: luma Pearson >= 0.85 and mean abs RGB error < 0.09. In the face box at 16.4 s the correlation is >= 0.7. |
 | h | stage order | The first time each region correlates > 0.6 with the reference is non-decreasing (0.3 s slack) in the order silhouette, cap, face, beard, hand, suit. The regions are the spec boxes intersected with the person mask; silhouette is a 12 px inner contour band. The silhouette also counts as landed when it shows as a lit outline (frame luma correlates > 0.6 with a ridge on its stage band), because the engines draw it glowing in the rim-light colours until the figure fills in. |
 | i | determinism (extra) | 11.8 s, 4.0 s and 16.4 s are rendered again after the whole series and must match the first render (PSNR >= 45 dB). This enforces the engine contract that `render(state, t)` is a pure function of t. |
+| j | letter glass (8.2 / 8.0 s; 20.5 vs 22.6 s) | Measured only on glass the reference itself shows: pixels the aux map marks as straight from the reference (R = 0) and owned by the letter, more than 6 ref px inside its outline and 10 ref px clear of the person matte, box-resized to the frame. Glass pixels the asset builder inpainted (more than 24/255 off the reference) are left out, and a letter fails if more than 3 % of its glass is such. (1) The word hold: per letter, RGB PSNR >= 24 dB and luma SSIM >= 0.80 against the resized reference, at the better of 8.2 s and 8.0 s. (2) The restore beat: per letter, luma SSIM >= 0.75 between the dimmed word (20.5 s) and the restored word (22.6 s) after a per-letter gain fit in linear light, so the letters may change brightness but not design. |
+| k | playback frame time (real time) | The page plays with no capture flag, as a viewer sees it. A script installed before the page's own records every `requestAnimationFrame` interval and gives it to the frame drawn before it. Per phase (intro, stamping, swarm, assembly, refine, hold): frames, median, p95, max, and dropped frames, an interval over 1.5x the intro's median. With a hardware GPU a phase fails when more than floor(1 %) of its frames drop. On a software renderer (the same detection as `js/caps.js`) k only reports, with a warning. Errors during playback also count in check a. |
 
 ### Calibration notes and deviations from the first spec
 
@@ -207,13 +218,34 @@ must import numpy, scipy and PIL.
 * **d.** Resampling the reference alone gives 36.7-46 dB and SSIM >= 0.977.
   * The vignette that `timeline.js` still applies in the final hold costs about 1 dB.
   * Film grain at 0.045 gives 28 dB. A gamma or sRGB mix-up gives 18 dB.
-* **h.** The glowing silhouette outline (rim-light colours, added so that the outline reads as a figure
-  over the letters instead of as dark cracks) is far brighter than the reference's edge pixels, so its band
-  correlation stays near 0.4-0.55 until the glow fades. The lit-outline criterion measures the same event
-  by shape: the full and lite tiers cross it at 13.25 s, while letters, the swarm, and a figure filling in
-  from the inside stay below 0.6. With the stage windows reversed (mock fault) the check still fails.
+* **h.** The silhouette outline lands as dim rim-light glints, kept under the tone curve's shoulder and
+  the bloom threshold, so its band correlates with the reference colours by 12.5 s on the full and lite
+  tiers and 12.75 s on canvas. An earlier, much brighter outline glow kept the band correlation at
+  0.4-0.55 until it faded. The lit-outline criterion (the outline's shape lit) was added for it and stays
+  as a fallback, but no tier needs it now. With the stage windows reversed (mock fault) the check still
+  fails.
 * **i** is an addition to the original spec. It is the only check that catches accumulated simulation
   state.
+* **j.** Per-letter values at 960x540:
+  * Hold: full and lite 27.8-29.3 dB and SSIM 0.89-0.93; canvas 35.1-36.3 dB and 0.97-0.99. At 8.2 s
+    alone the K scores about 18 dB, because the travelling sheen lies on it; hence the 8.0 s sample.
+  * Restore beat: SSIM 0.88-0.93 (full, lite) and 0.97-0.99 (canvas), at fitted gains of 1.36-1.49 and
+    1.77-1.82.
+  * The hold is deliberately not brightness-normalised: the word at x0.8 is borderline (23.4-27.8 dB)
+    and at x0.6 it fails. The SSIM structure term alone was rejected for the restore beat: it scores a
+    flat replacement 1.00.
+  * Only reference glass is measured, so rebuilding the hidden glass does not move j.
+  * `python3 tools/qa_metrics.py faults --job <out>/job.json [--out rows.json]` replays j on a finished
+    run's frames with faults injected into the letter regions, prints a table and exits 0 when every
+    outcome is the expected one. The dimmed word at x0.6 or x1.6 passes unchanged, as it should. These
+    fail: at the hold, the word at x0.6 (18.6-22.1 dB), a flat colour (11-13 dB) and a copy shifted by
+    1 % of the width (11-15 dB); on the dimmed word, a flat colour (SSIM 0.17-0.32), the 1 % shift
+    (0.15-0.46), mirrored glass (0.09-0.28) and a 2 px blur (0.56-0.66).
+* **k.** SwiftShader frame times say nothing about real devices: in this sandbox every tier drops frames
+  at 1080p, canvas included in the particle phases, so k only reports here. On a machine with a GPU use
+  `--gpu` (ANGLE on Vulkan, Metal or D3D11, per platform) or `--headed`. If Chromium still ends up on a
+  software renderer, k warns and does not fail. With `--quick`, phase windows shorter than 100 frames
+  allow no dropped frame at all: one hitch fails them, on purpose.
 
 Every rule was also shown to fail on purpose. Each fault was injected into a throwaway mock page through
 its `?bug=` switch, and only the targeted check failed, apart from legitimate knock-on effects:

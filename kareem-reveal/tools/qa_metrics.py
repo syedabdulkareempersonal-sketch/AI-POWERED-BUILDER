@@ -4,10 +4,11 @@ KAREEM reveal: image metrics and pass/fail rules for tools/qa.cjs.
 
     python tools/qa_metrics.py plan < request.json          # which frames to render (JSON on stdout)
     python tools/qa_metrics.py evaluate --job job.json --out results.json
+    python tools/qa_metrics.py faults --job job.json        # check j against injected faults (proof it fails)
 
-qa.cjs is only the orchestrator (browser, capture, error collection, report).
-Every sampling time and every threshold of checks b-i lives at the top of this
-file, with the reason for its value. Most were calibrated on
+qa.cjs is only the orchestrator (browser, capture, playback recording, error
+collection, report). Every sampling time and every threshold of checks b-k lives
+at the top of this file, with the reason for its value. Most were calibrated on
 assets/reference.webp itself (numbers quoted below), so that a correct engine
 passes with margin while the typical failure modes do not.
 
@@ -177,6 +178,72 @@ DETERMINISM_PSNR_MIN = 45.0  # dB between the first render of t and a re-render 
                              #   Identical output is "inf"; 45 dB still allows +-1 LSB GPU noise, while
                              #   any accumulated simulation state moves particles and drops far below.
 
+# =====================================================================================
+# j. letter appearance: the letters' bodies are the reference's own glass
+# =====================================================================================
+# Measured per letter on reference-glass pixels only: assets/letters-glass-aux.png R == 0 (straight
+# from the reference) and G == letter * 40 (its own glass), inside its outline, away from the figure.
+# Calibration below: 960x540, the three tiers, after the reference-glass letters (Dec 16).
+GLASS_HOLD_TS = (WORD_HOLD_T, 8.0)  # (1) the word hold. Each letter is scored at the better of the two
+                             #   samples: the travelling word sheen (7.75-8.75 s) lies on the K at 8.2 s
+                             #   (K 18.2 dB there on the full tier, 29.3 dB at 8.0 s) and on the M at 8.4 s,
+                             #   while at 8.0 s it has not reached the word. A wrong glass is wrong in both.
+GLASS_DIM_T = 20.5           # (2) the word dimmed for the particle phase (wordDim ~0.74, the restore sweep
+GLASS_RESTORED_T = 22.6      #   starts at 20.55 s) against the restored word (the sweep has resolved the
+                             #   reference by 22.55 s)
+GLASS_EDGE_PX = 6            # measured pixels lie more than 6 ref px (2 px at 960x540) inside the letter's
+                             #   outline: edge resampling and the glow are not scored ...
+GLASS_PERSON_ALPHA = 0.02    # ... and more than GLASS_PERSON_GUARD_PX outside the person matte (alpha above
+GLASS_PERSON_GUARD_PX = 10   #   0.02): the figure's particle cells overhang the matte at 20.5 s
+GLASS_SPECK_DIFF = 24        # reference-glass pixels where letters-glass differs from the reference by more
+                             #   than 24/255 in a channel are the swirl specks build_assets.py inpainted
+                             #   (0.05-1.3 % of a letter; WebP noise stays below 11 on 99 %): left out, +2 ref px
+GLASS_SPECK_MAX = 0.03       # ... but when more than 3 % of a letter's reference glass differs, the asset is
+                             #   not the reference's glass and the check fails
+GLASS_MIN_AREA = 2000        # ref px^2 of measurable glass a letter needs. Smallest now: R 5.4k px at 960x540
+                             #   (~44k ref px^2): the figure hides most of it
+GLASS_HOLD_PSNR_MIN = 24.0   # dB (RGB) per letter at the hold. full 27.76-29.27, lite 27.79-29.28, canvas
+                             #   35.08-36.31 (WebGL: trilinear glass + grain + bloom; the error is high-frequency,
+                             #   bias < 1.5/255). Faults (`faults`, all tiers): flat colour 11.2-13.3, copy
+                             #   shifted 1 % W 11.4-14.8, word x0.6 18.6-22.1; by hand: shifted 0.5 % W 13-16,
+                             #   blurred 2 px 18-20, x0.8 23.4-27.8. The hold is deliberately not brightness
+                             #   normalised: the word must look like the reference there
+GLASS_HOLD_SSIM_MIN = 0.80   # luma SSIM per letter at the hold. full / lite 0.894-0.927, canvas 0.971-0.989.
+                             #   Faults: flat 0.18-0.36, shifted 1 % W 0.14-0.45 (0.5 % W 0.20-0.57), blurred
+                             #   0.53-0.64
+GLASS_RESTORE_SSIM_MIN = 0.75  # (2) luma SSIM of 20.5 s against 22.6 s after a per-letter gain fit in linear
+                             #   light, so the dimming itself is not scored. full 0.875-0.932, lite 0.885-0.932,
+                             #   canvas 0.966-0.986; the dimmed word x0.6 or x1.6 scores the same. A different
+                             #   glass: flat 0.17-0.32, shifted 1 % W 0.15-0.46 (0.5 % W 0.21-0.58), mirrored
+                             #   0.09-0.28, blurred 2 px 0.56-0.66, the neighbour's glass (E <- E) 0.56-0.57,
+                             #   the earlier palette-gradient design 0.23-0.41. Not the SSIM structure term
+                             #   alone: it is blind to a flat replacement (1.00) and passes the gradient design
+                             #   on K A R (0.92-0.94)
+
+# =====================================================================================
+# k. playback frame time (real-time playback, not the capture API)
+# =====================================================================================
+# qa.cjs opens index.html?tier=<t> without ?capture; the page starts playing by itself once loaded, as
+# for a viewer. Every requestAnimationFrame interval is attributed to the sequence time of the frame
+# drawn at its start. Phases: intro 0 - PLAY_INTRO_END, stamping - BEATS.emerge[0] (swarm) -
+# BEATS.stages[0][0] (assembly) - BEATS.stabilize[0] (refine / restore) - BEATS.finalHold[0] (hold) - end.
+PLAY_INTRO_END = 2.05        # the black intro, just before the K glints (2.33 s). Its median interval is the
+                             #   display's frame interval (main.js / engine.js measure the refresh the same way)
+PLAY_QUICK_WINDOWS = ((0.0, 5.0), (10.4, 11.9), (15.0, 16.5), (20.6, 22.1), (23.0, 24.5))
+                             #   --quick plays only these (sequence s), seeking from one to the next: the whole
+                             #   intro, the K A R stamps (the R is the largest letter in flight), the spread
+                             #   swarm (slowest capture frames at 11.5 s), mid assembly, the restore sweep and
+                             #   the hold. The interval at a seek and the one after it are not scored
+PLAY_DROP_FACTOR = 1.5       # a dropped frame = an interval longer than 1.5x the intro's median (spec)
+PLAY_DROP_BUDGET = 0.01      # hardware GPU: at most floor(1 %) of a phase's frames may drop (0 below 100
+                             #   frames: 1.7 s at 60 Hz). A software renderer (PLAY_SOFTWARE_RE on the WebGL
+                             #   renderer string, as caps.js) only reports: its numbers say nothing about GPUs
+PLAY_INTRO_MIN = 8           # intervals the intro needs for a usable median
+PLAY_SOFTWARE_RE = r'SwiftShader|llvmpipe|lavapipe|softpipe|Software|Basic Render|WARP'
+# For scale only, SwiftShader without a GPU at 1920x1080, whole 30 s (Dec 16): canvas 30 s wall, intro 16.7 ms,
+# 404 / 1321 intervals over 25 ms; lite 118 s, intro 300 ms, particle phases 450-633 ms median; full 162 s,
+# intro 300 ms, particle phases 633-833 ms median. Every tier drops frames there; only a GPU run can pass.
+
 LUMA_W = (0.2126, 0.7152, 0.0722)
 REF_W, REF_H = 2720, 1530
 
@@ -195,7 +262,7 @@ def _grid(a, b, step):
 def make_plan(req):
     beats = req['beats']
     quick = bool(req.get('quick'))
-    checks = set(req.get('checks') or 'abcdefghi')
+    checks = set(req.get('checks') or 'abcdefghijk')
     step = SERIES_STEP_QUICK if quick else SERIES_STEP
     qa = set()
     final = set()
@@ -224,7 +291,19 @@ def make_plan(req):
     if 'i' in checks:
         det = list(DETERMINISM_TS)
         qa.update(det)
-    return {'qa': sorted(qa), 'final': sorted(final), 'determinism': det, 'seriesStep': step, 'quick': quick}
+    if 'j' in checks:
+        qa.update(GLASS_HOLD_TS + (GLASS_DIM_T, GLASS_RESTORED_T))
+    playback = None
+    if 'k' in checks:
+        dur = float(req.get('duration') or 30.0)
+        starts = [('intro', 0.0), ('stamping', PLAY_INTRO_END), ('swarm', beats['emerge'][0]),
+                  ('assembly', beats['stages'][0][0]), ('refine/restore', beats['stabilize'][0]),
+                  ('hold', beats['finalHold'][0])]
+        phases = [[n, s, starts[k + 1][1] if k + 1 < len(starts) else dur] for k, (n, s) in enumerate(starts)]
+        windows = [list(w) for w in PLAY_QUICK_WINDOWS] if quick else [[0.0, dur]]
+        playback = {'phases': phases, 'windows': windows, 'duration': dur}
+    return {'qa': sorted(qa), 'final': sorted(final), 'determinism': det, 'seriesStep': step, 'quick': quick,
+            'playback': playback}
 
 
 # =====================================================================================
@@ -276,10 +355,8 @@ def psnr(a8, b8):
     return float('inf') if mse == 0 else 10.0 * math.log10(255.0 ** 2 / mse)
 
 
-def ssim(x, y, data_range=255.0):
-    """mean SSIM, Gaussian window sigma 1.5 (truncate 3.5), K1 0.01, K2 0.03, border cropped
-    (same definition as skimage.metrics.structural_similarity(gaussian_weights=True,
-    use_sample_covariance=False))"""
+def ssim_map(x, y, data_range=255.0):
+    """per-pixel SSIM, Gaussian window sigma 1.5 (truncate 3.5), K1 0.01, K2 0.03"""
     np = _np()
     from scipy import ndimage
     x = x.astype(np.float64)
@@ -291,9 +368,32 @@ def ssim(x, y, data_range=255.0):
     sxy = f(x * y) - mx * my
     c1 = (0.01 * data_range) ** 2
     c2 = (0.03 * data_range) ** 2
-    s = ((2 * mx * my + c1) * (2 * sxy + c2)) / ((mx * mx + my * my + c1) * (sxx + syy + c2))
+    return ((2 * mx * my + c1) * (2 * sxy + c2)) / ((mx * mx + my * my + c1) * (sxx + syy + c2))
+
+
+def ssim(x, y, data_range=255.0):
+    """mean SSIM of ssim_map, border cropped (same definition as
+    skimage.metrics.structural_similarity(gaussian_weights=True, use_sample_covariance=False))"""
     p = 5
-    return float(s[p:-p, p:-p].mean())
+    return float(ssim_map(x, y, data_range)[p:-p, p:-p].mean())
+
+
+def load8(path):
+    np = _np()
+    from PIL import Image
+    with Image.open(path) as im:
+        return np.asarray(im.convert('RGB'), dtype=np.uint8)
+
+
+def srgb_to_linear(c):
+    np = _np()
+    return np.where(c <= 0.04045, c / 12.92, ((np.maximum(c, 0.04045) + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_srgb(c):
+    np = _np()
+    c = np.clip(c, 0.0, 1.0)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 0.0031308) ** (1 / 2.4) - 0.055)
 
 
 def disk_dilate(mask, r):
@@ -371,6 +471,47 @@ class Geometry:
                 out.append(np.asarray(im.resize((self.W, self.H), Image.BILINEAR), dtype=np.uint8) > 127)
             self._letter_masks = out
         return self._letter_masks
+
+    def glass_selection(self, assets_dir):
+        """check j: per letter, the frame pixels that show the reference's own glass (see GLASS_*), and
+        per-letter stats. meta.glass: glass pixel (x, y) = reference pixel (x0 + x, y0 + y); the aux map
+        is auxScale x smaller (R = rebuilt weight, 0 = reference; G = owning letter * 40)"""
+        if getattr(self, '_glass_sel', None) is None:
+            np = _np()
+            from PIL import Image
+            from scipy import ndimage
+            g = self.meta['glass']
+            s = int(g.get('auxScale', 1))
+            gx0, gy0, gw, gh = int(g['x0']), int(g['y0']), int(g['width']), int(g['height'])
+            with Image.open(os.path.join(assets_dir, g['aux'])) as im:
+                aux = np.asarray(im.convert('RGB'))
+            with Image.open(os.path.join(assets_dir, g['file'])) as im:
+                glass = np.asarray(im.convert('RGB'), dtype=np.int16)
+            with Image.open(os.path.join(assets_dir, self.meta['reference']['file'])) as im:
+                ref = np.asarray(im.convert('RGB'), dtype=np.int16)
+            rh, rw = ref.shape[:2]
+            band = (slice(gy0, gy0 + gh), slice(gx0, gx0 + gw))
+            up = lambda c: np.repeat(np.repeat(aux[..., c], s, 0), s, 1)[:gh, :gw]
+            rebuilt, owner = up(0), up(1)
+            # the swirl specks the builder inpainted: the asset is not the reference there
+            speck = ndimage.binary_dilation(np.abs(glass - ref[band]).max(-1) > GLASS_SPECK_DIFF, iterations=2)
+            with Image.open(os.path.join(assets_dir, self.meta['personMask']['file'])) as im:
+                alpha = np.asarray(im.convert('L').resize((self.W, self.H), Image.BILINEAR), dtype=np.float32) / 255.0
+            guard = disk_dilate(alpha > GLASS_PERSON_ALPHA, GLASS_PERSON_GUARD_PX * self.sx)
+            sels, stats = [], []
+            for i, (L, lm) in enumerate(zip(self.meta['letters'], self.letter_masks())):
+                own = (rebuilt == 0) & (owner == i * 40)
+                keep = np.zeros((rh, rw), np.float32)
+                keep[band] = own & ~speck
+                # a frame pixel counts only when every reference pixel under it is reference glass
+                frac = np.asarray(Image.fromarray(keep).resize((self.W, self.H), Image.BOX), dtype=np.float32)
+                m = (frac >= 0.999) & ~guard & disk_erode(lm, GLASS_EDGE_PX * self.sx)
+                n = int(own.sum())
+                sels.append(m)
+                stats.append({'letter': f'{i}:{L["char"]}', 'refPx': n, 'speck': float((own & speck).sum()) / max(1, n),
+                              'px': int(m.sum()), 'area': float(m.sum()) / (self.sx * self.sy)})
+            self._glass_sel = (sels, stats)
+        return self._glass_sel
 
 
 # =====================================================================================
@@ -934,6 +1075,212 @@ class Evaluator:
             f'worst re-render PSNR {fmt(worst["psnr"], 2)} dB at t={worst["t"]}'
         return result('i', name, ok, summary, '\n'.join(md), {'frames': rows})
 
+    # ------------------------------------------------------------- j. letter appearance
+    def glass_eval(self, G, frames):
+        """check j on {t: uint8 RGB frame} -> (pass, per-letter rows). Also used by the faults command."""
+        np = self.np
+        sels, stats = G.glass_selection(self.assets)
+        ref_y = luma(G.ref8.astype(np.float64))
+        hold = {t: ssim_map(luma(frames[t].astype(np.float64)), ref_y) for t in GLASS_HOLD_TS}
+        dim = srgb_to_linear(frames[GLASS_DIM_T].astype(np.float64) / 255.0)
+        res8 = frames[GLASS_RESTORED_T]
+        dim_l, res_l = luma(dim), luma(srgb_to_linear(res8.astype(np.float64) / 255.0))
+        res_y = luma(res8.astype(np.float64))
+        rows = []
+        for m, st in zip(sels, stats):
+            r = dict(st, hold=[], best=None, gain=None, restore=None, flags=[], ok=False)
+            if st['speck'] > GLASS_SPECK_MAX:
+                r['flags'].append(f"letters-glass differs from the reference on {st['speck'] * 100:.1f} % of its reference glass")
+            if st['area'] < GLASS_MIN_AREA:
+                r['flags'].append(f"only {st['px']} px of reference glass to measure")
+            if r['flags']:
+                rows.append(r)
+                continue
+            for t in GLASS_HOLD_TS:
+                p, s = psnr(frames[t][m], G.ref8[m]), float(hold[t][m].mean())
+                r['hold'].append({'t': t, 'psnr': p, 'ssim': s, 'ok': p >= GLASS_HOLD_PSNR_MIN and s >= GLASS_HOLD_SSIM_MIN})
+            good = [h for h in r['hold'] if h['ok']]
+            r['best'] = max(good or r['hold'], key=lambda h: h['psnr'])
+            # brightness normalised: the gain that best maps the dimmed glass onto the restored one, in
+            # linear light (the engines dim the glass by a factor there), then SSIM on luma
+            k = float((dim_l[m] * res_l[m]).sum() / max(float((dim_l[m] ** 2).sum()), 1e-12))
+            r['gain'] = k
+            r['restore'] = float(ssim_map(luma(linear_to_srgb(dim * k) * 255.0), res_y)[m].mean())
+            if not good:
+                r['flags'].append('hold')
+            if r['restore'] < GLASS_RESTORE_SSIM_MIN:
+                r['flags'].append('restore')
+            r['ok'] = not r['flags']
+            rows.append(r)
+        return all(r['ok'] for r in rows), rows
+
+    def check_j(self):
+        np = self.np
+        from PIL import Image, ImageDraw
+        name = 'Letter appearance: the reference glass'
+        ts = tuple(GLASS_HOLD_TS) + (GLASS_DIM_T, GLASS_RESTORED_T)
+        miss = [t for t in ts if not self.frames.path('qa', t)]
+        if miss:
+            return missing('j', name, ', '.join(f't={t}' for t in miss))
+        G = self.geo(self.qa_size)
+        frames = {t: load8(self.frames.path('qa', t)) for t in ts}
+        for t, f in frames.items():
+            if f.shape[:2] != (G.H, G.W):
+                return result('j', name, False, f'frame at t={t} is {f.shape[1]}x{f.shape[0]}, expected {G.W}x{G.H}')
+        ok, rows = self.glass_eval(G, frames)
+        # strips of the word band: what was measured at full strength, the rest dimmed
+        sels, _ = G.glass_selection(self.assets)
+        measured = np.any(sels, axis=0)
+        cap0, cap1 = self.meta.get('capHeight', [286, 1122])
+        y0, y1 = max(0, int((cap0 - 40) * G.sy)), min(G.H, int(math.ceil((cap1 + 40) * G.sy)))
+        gains = [r['gain'] for r in rows if r['gain']]
+        kk = np.full((G.H, G.W), float(np.median(gains)) if gains else 1.0)
+        for r, lm in zip(rows, G.letter_masks()):
+            if r['gain']:
+                kk[disk_dilate(lm, 6 * G.sx)] = r['gain']
+        dim = srgb_to_linear(frames[GLASS_DIM_T].astype(np.float64) / 255.0)
+        fit8 = (linear_to_srgb(dim * kk[..., None]) * 255.0 + 0.5).astype(np.uint8)
+        strips = []
+        for label, f in ((f't={WORD_HOLD_T}', frames[WORD_HOLD_T]), ('reference', G.ref8),
+                         (f't={GLASS_DIM_T} x per-letter gain', fit8), (f't={GLASS_RESTORED_T}', frames[GLASS_RESTORED_T])):
+            v = f.astype(np.float32)
+            v[~measured] *= 0.35
+            im = Image.fromarray(v[y0:y1].astype(np.uint8))
+            ImageDraw.Draw(im).text((6, 4), label, fill=(255, 230, 0))
+            strips.append(np.asarray(im))
+        img = 'j_glass.png'
+        save_png(np.concatenate(strips, 0), os.path.join(self.images_dir, img), max_w=960)
+        hold_txt = ' / '.join(f'{t} s' for t in GLASS_HOLD_TS)
+        md = [f'Per letter, on reference-glass pixels only (letters-glass-aux R == 0 and owned by the letter, '
+              f'{GLASS_EDGE_PX} ref px inside its outline, {GLASS_PERSON_GUARD_PX} ref px clear of the person matte, '
+              f'inpainted specks left out). (1) the word hold ({hold_txt}, the better sample counts: the travelling '
+              f'sheen covers one letter at a time) against the reference: PSNR >= {GLASS_HOLD_PSNR_MIN} dB and luma '
+              f'SSIM >= {GLASS_HOLD_SSIM_MIN}. (2) the dimmed word at {GLASS_DIM_T} s against the restored word at '
+              f'{GLASS_RESTORED_T} s after a per-letter gain fit in linear light: luma SSIM >= {GLASS_RESTORE_SSIM_MIN} '
+              '(a brightness change passes, a different glass does not).', '',
+              '| letter | px | specks | hold (t: PSNR dB / SSIM) | restore gain | restore SSIM | |',
+              '|---|---|---|---|---|---|---|']
+        for r in rows:
+            hs = '; '.join(('**' if h is r['best'] else '') + f"{h['t']}: {fmt(h['psnr'], 2)} / {h['ssim']:.3f}" +
+                           ('**' if h is r['best'] else '') for h in r['hold']) or 'n/a'
+            md.append(f"| {r['letter']} | {r['px']} | {r['speck'] * 100:.2f} % | {hs} | {fmt(r['gain'], 2)} | "
+                      f"{fmt(r['restore'])} | {'ok' if r['ok'] else '**' + '; '.join(r['flags']) + '**'} |")
+        md += ['', f'![glass]({self.img_rel(img)}) rows: the word hold, the reference, the dimmed word brought to the '
+                   f'restored brightness (per-letter gain), the restored word; unmeasured pixels darkened.']
+        scored = [r for r in rows if r['best']]
+        if scored:
+            bp = min(scored, key=lambda r: r['best']['psnr'])
+            bs = min(scored, key=lambda r: r['best']['ssim'])
+            br = min(scored, key=lambda r: r['restore'])
+            summary = (f"hold PSNR >= {fmt(bp['best']['psnr'], 2)} dB ({bp['letter']}), SSIM >= {bs['best']['ssim']:.3f} "
+                       f"({bs['letter']}); restore SSIM >= {br['restore']:.3f} ({br['letter']}) at gains "
+                       f"{min(r['gain'] for r in scored):.2f}-{max(r['gain'] for r in scored):.2f}")
+        else:
+            summary = 'no letter could be measured'
+        bad = [r['letter'] for r in rows if not r['ok']]
+        if bad:
+            summary += f"; problem letters: {', '.join(bad)}"
+        return result('j', name, ok, summary, '\n'.join(md), {'letters': rows}, [self.img_rel(img)])
+
+    # ------------------------------------------------------------- k. playback frame time
+    def check_k(self):
+        import re
+        np = self.np
+        name = 'Playback frame time (real time)'
+        cfg = (self.job.get('plan') or {}).get('playback') or {}
+        pb = self.job.get('playback')
+        if not pb or not os.path.exists(pb):
+            return result('k', name, False, 'not run: no playback recording')
+        with open(pb) as f:
+            data = json.load(f)
+        info = data.get('info') or {}
+        if not data.get('ok'):
+            return result('k', name, False, f"playback failed: {data.get('error')}", f"Playback failed: {data.get('error')}",
+                          {'info': info})
+        phases = cfg.get('phases') or data.get('phases')
+        windows = cfg.get('windows') or data.get('windows')
+        stamps, times = data['stamps'], data['times']
+        # the interval ending at stamp j follows the frame drawn at stamp j - 1, whose sequence time the
+        # recorder reads at stamp j (it runs before the page's own RAF callback)
+        seeks = set(data.get('seeks') or [])
+        skip = seeks | {j + 1 for j in seeks}
+        iv = [(times[j], stamps[j] - stamps[j - 1]) for j in range(1, len(stamps))
+              if j not in skip and times[j] > 0 and any(a - 1e-9 <= times[j] < b for a, b in windows)]
+        first = next((j for j, t in enumerate(times) if t > 0), None)
+        info['wallSec'] = (stamps[-1] - stamps[first]) / 1000.0 if first is not None else None
+        info['sequenceSec'] = sum(max(0.0, min(b, max([t for t in times if a <= t] or [a])) - a) for a, b in windows)
+        intro = [d for t, d in iv if phases[0][1] <= t < phases[0][2]]
+        renderer = info.get('renderer') or 'unknown'
+        software = bool(info.get('software')) or bool(re.search(PLAY_SOFTWARE_RE, renderer, re.I))
+        hardware = not software and renderer != 'unknown'
+        if len(intro) < PLAY_INTRO_MIN:
+            return result('k', name, False, f'only {len(intro)} intro intervals recorded (need {PLAY_INTRO_MIN})',
+                          '', {'info': info, 'intervals': len(iv)})
+        ref = float(np.median(intro))
+        thr = PLAY_DROP_FACTOR * ref
+        rows = []
+        for n, a, b in phases:
+            d = np.array([x for t, x in iv if a <= t < b], dtype=np.float64)
+            if not d.size:
+                rows.append(dict(phase=n, start=a, end=b, frames=0, median=None, p95=None, max=None, dropped=0, budget=0, ok=False))
+                continue
+            dropped = int((d > thr).sum())
+            budget = int(math.floor(PLAY_DROP_BUDGET * d.size))
+            rows.append(dict(phase=n, start=a, end=b, frames=int(d.size), median=float(np.median(d)),
+                             p95=float(np.percentile(d, 95)), max=float(d.max()), dropped=dropped, budget=budget,
+                             ok=dropped <= budget))
+        complete = bool(data.get('done')) and all(r['frames'] for r in rows)
+        warnings = []
+        if hardware:
+            ok = complete and all(r['ok'] for r in rows)
+        else:
+            ok = True
+            warnings.append(f'informational only: WebGL renderer "{renderer}" is a software rasteriser (or none), so these '
+                            'frame times say nothing about a real GPU; run with --gpu on a machine with a GPU')
+            if info.get('gpu'):
+                warnings.append('--gpu was given but Chromium still renders on a software rasteriser: check the GPU '
+                                'flags (--browser-arg, e.g. --use-angle=gl-egl) or use --headed')
+        if not complete:
+            warnings.append(f"the recording is incomplete: {data.get('stopped') or 'a phase has no frames'}")
+        img = 'k_frame_times.png'
+        if iv:
+            top = max(max(d for _, d in iv), thr) * 1.15
+            win = [next((k for k, (a, b) in enumerate(windows) if a - 1e-9 <= t < b), -1) for t, _ in iv]
+            plot_series(os.path.join(self.images_dir, img), [t for t, _ in iv], {'RAF interval (ms)': [d for _, d in iv]},
+                        impacts=[p[1] for p in phases[1:]], hlines=[(thr, 'drop')], ylim=(0.0, top),
+                        title=f'k. frame intervals by sequence time ({info.get("tier")}, {renderer[:60]})',
+                        breaks=[k for k in range(1, len(win)) if win[k] != win[k - 1]])
+        mode = 'all 30 s' if len(windows) == 1 else 'windows ' + ', '.join(f'{a}-{b} s' for a, b in windows)
+        md = [f"Real-time playback of `{info.get('url', 'index.html')}` (no capture API) at "
+              f"{info.get('viewport', '?')} css px, DPR {info.get('dpr', '?')}, played {mode}. Renderer: {renderer} "
+              f"({'hardware: budget enforced' if hardware else 'software: informational'}). Wall time "
+              f"{fmt(info.get('wallSec'), 1)} s for {fmt(info.get('sequenceSec'), 2)} s of sequence "
+              '(main.js advances at most 0.1 s per frame, so slow frames play in slow motion).', '',
+              f'Intro median interval {ref:.2f} ms ({1000 / ref:.1f} fps); a dropped frame is an interval > '
+              f'{PLAY_DROP_FACTOR} x that = {thr:.2f} ms. Budget on a hardware GPU: {PLAY_DROP_BUDGET * 100:.0f} % of a '
+              "phase's frames (rounded down).", '',
+              '| phase | sequence s | frames | median ms | p95 ms | max ms | dropped | budget | |',
+              '|---|---|---|---|---|---|---|---|---|']
+        for r in rows:
+            st = ('ok' if r['ok'] else '**over budget**' if r['frames'] else '**no frames**') if hardware else 'info'
+            md.append(f"| {r['phase']} | {r['start']:.2f}-{r['end']:.2f} | {r['frames']} | {fmt(r['median'], 1)} | "
+                      f"{fmt(r['p95'], 1)} | {fmt(r['max'], 1)} | {r['dropped']} | {r['budget']} | {st} |")
+        if iv:
+            md += ['', f'![frame times]({self.img_rel(img)}) red verticals: phase boundaries, yellow: drop threshold.']
+        worst = max((r for r in rows if r['frames']), key=lambda r: r['median'])
+        drops = sum(r['dropped'] for r in rows)
+        frames_n = sum(r['frames'] for r in rows)
+        summary = (f"{'' if hardware else 'informational (software renderer): '}{drops}/{frames_n} frames dropped "
+                   f"(> {thr:.1f} ms); intro {ref:.1f} ms, slowest phase {worst['phase']} median {worst['median']:.1f} ms, "
+                   f"p95 {worst['p95']:.1f} ms")
+        over = [r['phase'] for r in rows if r['frames'] and not r['ok']]
+        if hardware and over:
+            summary += f"; over budget: {', '.join(over)}"
+        return result('k', name, ok, summary, '\n'.join(md),
+                      {'info': info, 'hardware': hardware, 'intro_ms': ref, 'drop_ms': thr, 'phases': rows,
+                       'complete': complete, 'intervals': [[t, d] for t, d in iv]},
+                      [self.img_rel(img)] if iv else [], warnings)
+
     # ------------------------------------------------------------- contact sheet
     def contact_sheet(self):
         np = self.np
@@ -962,14 +1309,14 @@ class Evaluator:
         return self.img_rel(name)
 
     def run(self):
-        checks = self.job.get('checks') or 'abcdefghi'
+        checks = self.job.get('checks') or 'abcdefghijk'
         out = []
         t0 = time.time()
         need_series = any(c in checks for c in 'beh')
         if need_series:
             a = self.beats['stages'][0][0] - STAGE_SERIES_LEAD if 'h' in checks else 1e9
             self.summarize_series(a)
-        for cid in 'bcdefghi':
+        for cid in 'bcdefghijk':
             if cid not in checks:
                 continue
             t = time.time()
@@ -1007,7 +1354,8 @@ PALETTE = [(255, 200, 60), (255, 255, 255), (255, 140, 70), (170, 110, 255), (90
            (255, 90, 200), (200, 200, 200)]
 
 
-def plot_series(path, ts, curves, impacts=(), hlines=(), marks=(), ylim=None, title=''):
+def plot_series(path, ts, curves, impacts=(), hlines=(), marks=(), ylim=None, title='', breaks=()):
+    """breaks: indices where a curve restarts (no line from point i - 1 to i), e.g. across unplayed spans"""
     from PIL import Image, ImageDraw
     W, H = 1200, 440
     L, R, T, B = 60, 20, 50, 40
@@ -1038,8 +1386,10 @@ def plot_series(path, ts, curves, impacts=(), hlines=(), marks=(), ylim=None, ti
     for k, (name, c) in enumerate(curves.items()):
         col = PALETTE[k % len(PALETTE)]
         pts = [(X(t), Y(min(hi, max(lo, v)))) for t, v in zip(ts, c)]
-        if len(pts) > 1:
-            d.line(pts, fill=col, width=2)
+        cuts = [0] + sorted(b for b in set(breaks) if 0 < b < len(pts)) + [len(pts)]
+        for a, b in zip(cuts, cuts[1:]):
+            if b - a > 1:
+                d.line(pts[a:b], fill=col, width=2)
         d.line([lx, T - 13, lx + 14, T - 13], fill=col, width=3)
         d.text((lx + 18, T - 19), name, fill=col)
         lx += 18 + 7 * len(name) + 24
@@ -1080,6 +1430,74 @@ def log(*a):
     print('[qa_metrics]', *a, file=sys.stderr, flush=True)
 
 
+def run_faults(job):
+    """Check j against the job's own frames with the letters (their outline + glow) replaced: proof that
+    it fails on a wrong glass, and that a pure brightness change of the dimmed word still passes."""
+    np = _np()
+    from scipy import ndimage
+    ev = Evaluator(job)
+    G = ev.geo(ev.qa_size)
+    base = {}
+    for t in tuple(GLASS_HOLD_TS) + (GLASS_DIM_T, GLASS_RESTORED_T):
+        p = ev.frames.path('qa', t)
+        if not p:
+            raise SystemExit(f'faults: the job has no frame at t={t} (run qa.cjs with check j first)')
+        base[t] = load8(p)
+    sels, _ = G.glass_selection(ev.assets)
+    region = [disk_dilate(lm, 4 * G.sx) for lm in G.letter_masks()]
+    shift = max(1, int(round(0.01 * G.W)))
+
+    def gain(k):
+        return lambda i, f: (linear_to_srgb(srgb_to_linear(f / 255.0) * k) * 255.0 + 0.5).astype(np.uint8)
+
+    def flat(i, f):
+        o = np.empty_like(f)
+        o[:] = np.round(f[sels[i]].mean(0)).astype(np.uint8)
+        return o
+
+    def mirrored(i, f):
+        x0, _, x1, _ = G.box(ev.meta['letters'][i]['box'])
+        o = f.copy()
+        o[:, x0:x1] = f[:, x0:x1][:, ::-1]
+        return o
+
+    hold, dim = tuple(GLASS_HOLD_TS), (GLASS_DIM_T,)
+    faults = [
+        ('none', (), None, True),
+        ('dimmed word x0.6 (brightness only)', dim, gain(0.6), True),
+        ('dimmed word x1.6 (brightness only)', dim, gain(1.6), True),
+        ('word x0.6 at the hold', hold, gain(0.6), False),
+        ('flat colour at the hold', hold, flat, False),
+        (f'copy shifted {shift} px (1 % W) at the hold', hold, lambda i, f: np.roll(f, shift, axis=1), False),
+        ('flat colour on the dimmed word', dim, flat, False),
+        (f'copy shifted {shift} px (1 % W) on the dimmed word', dim, lambda i, f: np.roll(f, shift, axis=1), False),
+        ('mirrored glass on the dimmed word', dim, mirrored, False),
+        ('glass blurred 2 px on the dimmed word', dim,
+         lambda i, f: np.clip(ndimage.gaussian_filter(f.astype(np.float32), (2, 2, 0)) + 0.5, 0, 255).astype(np.uint8), False),
+    ]
+    rng = lambda v, d: f'{min(v):.{d}f}-{max(v):.{d}f}' if v else 'n/a'
+    rows = []
+    print('| fault | hold PSNR dB | hold SSIM | restore SSIM | failing letters | j | expected |')
+    print('|---|---|---|---|---|---|---|')
+    for label, where, fn, expect in faults:
+        fr = dict(base)
+        for t in where:
+            o = base[t].copy()
+            for i, reg in enumerate(region):
+                o[reg] = fn(i, base[t])[reg]
+            fr[t] = o
+        ok, letters = ev.glass_eval(G, fr)
+        sc = [r for r in letters if r['best']]
+        row = {'fault': label, 'frames': list(where), 'pass': ok, 'expected': expect,
+               'holdPsnr': [r['best']['psnr'] for r in sc], 'holdSsim': [r['best']['ssim'] for r in sc],
+               'restoreSsim': [r['restore'] for r in sc], 'failing': [r['letter'] for r in letters if not r['ok']]}
+        rows.append(row)
+        print(f"| {label} | {rng(row['holdPsnr'], 2)} | {rng(row['holdSsim'], 3)} | {rng(row['restoreSsim'], 3)} | "
+              f"{', '.join(row['failing']) or '-'} | {'PASS' if ok else 'FAIL'} | {'PASS' if expect else 'FAIL'}"
+              f"{'' if ok == expect else ' **unexpected**'} |", flush=True)
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -1087,12 +1505,22 @@ def main():
     ev = sub.add_parser('evaluate', help='compute every metric for a captured job')
     ev.add_argument('--job', required=True)
     ev.add_argument('--out', required=True)
+    fa = sub.add_parser('faults', help='evaluate check j on the job\'s frames with injected faults (markdown table)')
+    fa.add_argument('--job', required=True)
+    fa.add_argument('--out', help='also write the rows as JSON')
     sub.add_parser('thresholds', help='print every constant as JSON')
     a = ap.parse_args()
     if a.cmd == 'plan':
         print(json.dumps(make_plan(json.load(sys.stdin))))
     elif a.cmd == 'thresholds':
         print(json.dumps(thresholds(), indent=1))
+    elif a.cmd == 'faults':
+        with open(a.job) as f:
+            rows = run_faults(json.load(f))
+        if a.out:
+            with open(a.out, 'w') as f:
+                json.dump(clean(rows), f, indent=1, allow_nan=False)
+        sys.exit(0 if all(r['pass'] == r['expected'] for r in rows) else 1)
     else:
         with open(a.job) as f:
             job = json.load(f)
