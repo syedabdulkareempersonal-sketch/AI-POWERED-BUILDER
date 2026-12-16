@@ -83,7 +83,7 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
 
   const scene = new THREE.Scene();
   const dust = createDust(TUNING.dustCount, false, null);
-  const letters = createLetters(assets.meta, assets.atlas, assets.heightAtlas);
+  const letters = createLetters(assets.meta, assets.atlas, assets.heightAtlas, assets.letterTint);
   const sparks = createSparks(assets.meta);
   const particles = createParticles(renderer, assets, tier, sdf, lettersTex);
   scene.add(dust.object, letters.group, sparks.object, particles.object);
@@ -172,6 +172,7 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
 
   function dispose() {
     particles.dispose();
+    letters.dispose();
     post.dispose();
     sdfTex.dispose();
     lettersTex.dispose();

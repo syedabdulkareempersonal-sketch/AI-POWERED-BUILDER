@@ -7433,5 +7433,11 @@
   "cap_top": 160,
   "cap_bottom": 489
  },
- "positionScale": 8
+ "positionScale": 8,
+ "tint": {
+  "file": "letters-tint.png",
+  "width": 1360,
+  "height": 765,
+  "bevel": 27.0
+ }
 }

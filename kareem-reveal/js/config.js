@@ -131,7 +131,7 @@ export const TUNING = Object.freeze({
   // vibration lives on the letter being stamped (letterPose), never on the frame
   shakeAmp: 0,
   ripples: true,
-  sparksPerImpact: 420,
+  sparksPerImpact: 190,
   // dust
   dustCount: 1200,
   finalDustCount: 900,

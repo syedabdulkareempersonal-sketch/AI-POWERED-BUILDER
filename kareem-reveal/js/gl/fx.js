@@ -289,7 +289,7 @@ export function createDust(count, overlay, maskTexture) {
 const SPARK_VERT = /* glsl */ `
 attribute vec4 aRim;     // world position + outward normal of the letter rim
 attribute vec4 aSeed;
-attribute vec2 aImpact;  // impact time, letter index
+attribute vec3 aImpact;  // spawn time, letter index, kind (0 streak, 1 flake)
 uniform float uTime;
 uniform float uPxScale;
 uniform float uShutter;
@@ -311,12 +311,16 @@ void main() {
   float life = 0.32 + 0.85 * aSeed.w;
   if (a <= 0.0 || a >= life) { ${CULL} }
   vec3 p = sparkPos(a);
-  vec3 q = sparkPos(max(a - uShutter, 0.0));
-  float hw0 = 0.45 + 0.6 * aSeed.y + 0.6;                  // at 1080p
+  // streaks open their shutter gradually (no full-length dash on the first frame);
+  // flakes are tumbling metal chips: round, with a fast specular twinkle
+  float flake = aImpact.z;
+  vec3 q = flake > 0.5 ? p : sparkPos(max(a - uShutter * smoothstep(0.0, 0.06, a), 0.0));
+  float hw0 = mix(0.45 + 0.6 * aSeed.y + 0.6, 0.7 + 0.9 * aSeed.y, flake);   // at 1080p
   float hw = max(hw0 * uPxScale, 0.7);
   gl_Position = streakQuad(p, q, hw, position.xy);
   float k = a / life;
-  float flick = 0.75 + 0.25 * sin(a * 90.0 + aSeed.x * 40.0);
+  float flick = flake > 0.5 ? pow(0.5 + 0.5 * sin(a * (40.0 + 60.0 * aSeed.z) + aSeed.x * 40.0), 6.0) * 2.4 + 0.15
+                            : 0.75 + 0.25 * sin(a * 90.0 + aSeed.x * 40.0);
   vAmp = (1.0 - k) * (1.0 - k) * flick * 2.2 / (1.0 + vHalf.x / (3.0 * vHalf.y)) * pow(hw0 * uPxScale / hw, 2.0);
   float side = aImpact.y / 5.0;
   vec3 tint = mix(vec3(1.0, 0.3, 0.32), vec3(0.45, 0.88, 1.0), side);
@@ -341,27 +345,47 @@ export function createSparks(meta) {
   const rnd = mulberry32(1337);
   const rim = new Float32Array(n * 4);
   const seed = new Float32Array(n * 4);
-  const impact = new Float32Array(n * 2);
+  const impact = new Float32Array(n * 3);
   let o = 0;
   meta.letters.forEach((L, li) => {
+    // favour the contact edges underneath and the corners, where a stamp chips metal
     const samples = L.rim;
+    const cdf = [];
+    let acc = 0;
+    for (const sm of samples) {
+      acc += Math.max(0, -sm[3]) + 0.3 + 0.3 * (1 - Math.abs(Math.abs(sm[2]) - Math.abs(sm[3])));
+      cdf.push(acc);
+    }
     for (let j = 0; j < per; j++) {
-      const s = samples[Math.floor(rnd() * samples.length)];
-      const [wx, wy] = refToWorld(s[0], s[1]);
-      rim[o * 4] = wx;
-      rim[o * 4 + 1] = wy;
-      rim[o * 4 + 2] = s[2];
-      rim[o * 4 + 3] = s[3];
+      const x = rnd() * acc;
+      let lo = 0;
+      let hi = cdf.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cdf[mid] < x) lo = mid + 1;
+        else hi = mid;
+      }
+      const sm = samples[lo];
+      const [wx, wy] = refToWorld(sm[0], sm[1]);
+      // spread along the rim (+-10 ref px) and just inside it (0-8 px), so no two sparks
+      // share a point and the edge never grows a regular fringe
+      const along = (rnd() - 0.5) * 0.02;
+      const inward = rnd() * 0.008;
+      rim[o * 4] = wx - sm[3] * along - sm[2] * inward;
+      rim[o * 4 + 1] = wy + sm[2] * along - sm[3] * inward;
+      rim[o * 4 + 2] = sm[2];
+      rim[o * 4 + 3] = sm[3];
       for (let k = 0; k < 4; k++) seed[o * 4 + k] = rnd();
-      impact[o * 2] = BEATS.impacts[li] + rnd() * 0.035;
-      impact[o * 2 + 1] = li;
+      impact[o * 3] = BEATS.impacts[li] + rnd() * rnd() * 0.08;
+      impact[o * 3 + 1] = li;
+      impact[o * 3 + 2] = rnd() < 0.5 ? 1 : 0;
       o++;
     }
   });
   const geo = quadGeometry();
   geo.setAttribute('aRim', new THREE.InstancedBufferAttribute(rim, 4));
   geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
-  geo.setAttribute('aImpact', new THREE.InstancedBufferAttribute(impact, 2));
+  geo.setAttribute('aImpact', new THREE.InstancedBufferAttribute(impact, 3));
   geo.instanceCount = n;
   const material = new THREE.ShaderMaterial({
     uniforms: {

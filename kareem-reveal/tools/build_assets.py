@@ -11,6 +11,8 @@ Outputs (written to --out, default ../assets)
   person-mask.png     downsampled person matte used by the final refinement pass
   letters-sdf.png     signed-distance atlas of the six traced letterforms (16-bit: R high, G low)
   letters-height.png  inflation height of the same letterforms, same layout (16-bit: R high, G low)
+  letters-tint.png    low-pass colour of the reference glass faces (half resolution, sRGB),
+                      filled behind the figure from each letter's visible rows
   particles-hi.bin    particle targets, sampling step 3 px   (GPU tiers)
   particles-lo.bin    particle targets, sampling step 5 px   (lite tier)
   particles-cv.bin    particle targets, sampling step 8 px   (canvas tier)
@@ -477,6 +479,105 @@ def calibrate_letters(ref, P, letters, letter_mask_full):
     return out
 
 
+def srgb_to_linear(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def letter_palette():
+    """PALETTE.letterBody from js/config.js: per letter [top, middle, bottom] sRGB glass colours"""
+    import re
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'js', 'config.js')).read()
+    block = src[src.index('letterBody:'):]
+    block = block[block.index('['):block.index('],\n', block.index('['))]
+    rows = re.findall(r'\[\[([^\]]+)\],\s*\[([^\]]+)\],\s*\[([^\]]+)\]\]', block)
+    pal = [[[float(v) for v in grp.split(',')] for grp in row] for row in rows]
+    assert len(pal) == 6, pal
+    return pal
+
+
+def build_tint(ref_half, letters_half, person_half, letters, out_dir, bevel=27.0):
+    """Colour of each letter's glass face as the reference shows it, low-passed.
+
+    Samples only the visible face (deeper than the bevel, away from the figure), with the
+    sparkles and fine glints removed; holes are filled per letter by normalised convolution
+    and, far from any visible glass, by the letter's own row profile. Written at half
+    resolution in sRGB; the shader adds the bevel, reflections and inclusions on top."""
+    H, W, _ = ref_half.shape
+    lin = srgb_to_linear(ref_half.astype(np.float64))
+    L = letters_half
+    P = person_half
+    depth = ndimage.distance_transform_edt(L) * 2.0          # reference px
+    # a 3-texel median drops isolated sparkles (the shader adds its own glitter) but keeps
+    # the crisp highlight bands that give each stroke its volume
+    med = np.stack([ndimage.median_filter(lin[..., c], size=3) for c in range(3)], -1)
+    ys, xs = np.mgrid[0:H, 0:W]
+    best = np.full((H, W), 1e9)
+    owner = np.full((H, W), -1)
+    for i, Lt in enumerate(letters):
+        x0, y0, x1, y1 = [v / 2 for v in Lt['ink']]
+        score = np.maximum(np.maximum(x0 - xs, xs - x1), 0) + np.abs(xs - Lt['center'][0] / 2) * 1e-3
+        upd = L & (score < best)
+        best[upd] = score[upd]
+        owner[upd] = i
+    palette = letter_palette()
+    out = np.zeros((H, W, 3))
+    for i, Lt in enumerate(letters):
+        reg = owner == i
+        valid = reg & (depth > bevel + 6) & (P < 0.03)
+        v = valid.astype(np.float64)
+        # normalised convolution, finest scale with enough support wins
+        est = np.zeros((H, W, 3))
+        got = np.zeros((H, W), bool)
+        for sg in (3, 6, 12, 24, 48, 96, 192):
+            den = ndimage.gaussian_filter(v, sg)
+            num = np.stack([ndimage.gaussian_filter(med[..., c] * v, sg) for c in range(3)], -1)
+            ok = (den > 0.12) & ~got & reg
+            est[ok] = num[ok] / den[ok, None]
+            got |= ok
+        est[reg & ~got] = med[valid].mean(0)
+        rv = reg.astype(np.float64)
+        den = np.maximum(ndimage.gaussian_filter(rv, 0.8), 1e-6)
+        est = np.stack([ndimage.gaussian_filter(est[..., c] * rv, 0.8) for c in range(3)], -1) / den[..., None]
+        # far from visible glass: the letter's calibrated vertical palette (top / middle /
+        # bottom, the same ramp the canvas tier uses)
+        bx0, by0, bx1, by1 = Lt['box']
+        vy = np.clip((by1 - 100.0 - (np.arange(H) + 0.5) * 2.0) / (by1 - by0 - 200.0), 0.0, 1.0)
+        top, mid, bot = (srgb_to_linear(np.array(c, np.float64)) for c in palette[i])
+        k0 = np.clip(vy / 0.5, 0, 1)
+        k0 = k0 * k0 * (3 - 2 * k0)
+        k1 = np.clip((vy - 0.5) / 0.5, 0, 1)
+        k1 = k1 * k1 * (3 - 2 * k1)
+        prof = np.where((vy < 0.5)[:, None], bot + (mid - bot) * k0[:, None], mid + (top - mid) * k1[:, None])
+        sup = ndimage.gaussian_filter(v, 16) / np.maximum(ndimage.gaussian_filter(rv, 16), 1e-6)
+        wv = np.clip(sup / 0.35, 0, 1)[..., None]
+        mixed = prof[:, None, :] * (1 - wv) + est * wv
+        out[reg] = mixed[reg]
+    srgb = np.where(out <= 0.0031308, out * 12.92, 1.055 * np.power(np.maximum(out, 0), 1 / 2.4) - 0.055)
+    img = (np.clip(srgb, 0, 1) * 255 + 0.5).astype(np.uint8)
+    # grow the colour a few texels past the outline so bilinear taps there never read black
+    for _ in range(6):
+        has = img.max(-1) > 0
+        img = np.where(has[..., None], img, ndimage.grey_dilation(img, size=(3, 3, 1)))
+    Image.fromarray(img, 'RGB').save(os.path.join(out_dir, 'letters-tint.png'), optimize=True)
+    log('tint map written')
+    return dict(file='letters-tint.png', width=W, height=H, bevel=bevel)
+
+
+def tint_only(reference, out_dir):
+    """Regenerate letters-tint.png (and its meta entry) from an existing asset folder."""
+    with open(os.path.join(out_dir, 'meta.json')) as f:
+        meta = json.load(f)
+    im = Image.open(reference).convert('RGB')
+    W, H = im.size
+    ref_half = np.asarray(im.resize((W // 2, H // 2), Image.BOX)).astype(np.float64) / 255.0
+    L = np.asarray(Image.open(os.path.join(out_dir, meta['lettersMask']['file'])).convert('L')) > 127
+    P = np.asarray(Image.open(os.path.join(out_dir, meta['personMask']['file'])).convert('L')).astype(np.float64) / 255.0
+    meta['tint'] = build_tint(ref_half, L, P, meta['letters'], out_dir)
+    with open(os.path.join(out_dir, 'meta.json'), 'w') as f:
+        json.dump(meta, f, indent=1)
+    log('meta updated')
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser()
@@ -485,8 +586,12 @@ def main():
     ap.add_argument('--out', default=os.path.join(here, '..', 'assets'))
     ap.add_argument('--debug', default=None)
     ap.add_argument('--seed', type=int, default=20261215)
+    ap.add_argument('--tint-only', action='store_true', help='only rebuild letters-tint.png in --out')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    if a.tint_only:
+        tint_only(a.reference, a.out)
+        return
     if a.debug:
         os.makedirs(a.debug, exist_ok=True)
     rng = np.random.default_rng(a.seed)
@@ -508,6 +613,8 @@ def main():
     lm = Image.fromarray((letter_mask * 255).astype(np.uint8)).resize((W // 2, H // 2), Image.LANCZOS)
     lm.save(os.path.join(a.out, 'letters-mask.png'), optimize=True)
     stage, head_info = build_regions(ref, P, letter_mask, a.debug)
+    tint_info = build_tint(np.asarray(im.resize((W // 2, H // 2), Image.BOX)).astype(np.float64) / 255.0,
+                           np.asarray(lm) > 127, np.asarray(pm).astype(np.float64) / 255.0, letters, a.out)
     spawner = SpawnSampler(letter_mask, letters, rng)
 
     tiers = {}
@@ -530,6 +637,7 @@ def main():
         atlas=dict(file='letters-sdf.png', **atlas_info),
         letters=letters,
         calibration=calibrate_letters(ref, P, letters, letter_mask),
+        tint=tint_info,
         stages=STAGES,
         particles=tiers,
         head=head_info,

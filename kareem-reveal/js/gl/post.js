@@ -297,7 +297,7 @@ export function createPost(renderer, assets, opts) {
     if (sceneOn && levels > 0) u.tBloom.value = bloom();
     const pulse = Math.min(state.pulse, 1.6);
     u.uBloom.value = (opts.hdr ? 0.24 : 0.32) + 0.2 * pulse;
-    u.uCAPulse.value = 0.0032 * Math.min(pulse, 1.2);
+    u.uCAPulse.value = 0.0012 * Math.min(pulse, 1.2);
     u.uGrain.value = state.grain;
     u.uVignette.value = state.vignette;
     u.uTime.value = t;
