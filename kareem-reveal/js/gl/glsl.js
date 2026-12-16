@@ -247,7 +247,7 @@ Motion particleMotion(vec2 T, vec2 S, vec4 info, vec4 h, vec4 g, float t) {
   float ang = info.w;
   float tEmerge = uEmerge.x + (uEmerge.y - uEmerge.x) * (0.55 * letter / 5.0 + 0.45 * h.x);
   vec2 win = stageWindow(stage);
-  float tLand = win.x + max(win.y - win.x - 0.25, 0.05) * rank + 0.25 * h.y;
+  float tLand = win.x + max(win.y - win.x - 0.12, 0.05) * rank + 0.1 * h.y;
   float flight = mix(uFlight.x, uFlight.y, h.z);
   float tStart = tLand - flight;
   m.tLand = tLand;
@@ -323,8 +323,10 @@ Motion particleMotion(vec2 T, vec2 S, vec4 info, vec4 h, vec4 g, float t) {
     float settle = exp(-ts / 0.075) * sin(ts * 34.0) * (1.0 - smoothstep(0.9, 1.0, u));
     m.pos = vec3(T + dir * A * settle, 0.0);
   }
-  m.air = 1.0 - smoothstep(0.74, 0.88, u);
-  m.land = smoothstep(0.8, 0.87, u);
+  // the glow stays with the particle until it sits on its target; the cell fades in
+  // underneath it as it settles
+  m.air = 1.0 - smoothstep(0.86, 0.95, u);
+  m.land = smoothstep(0.84, 0.92, u);
   return m;
 }
 `;

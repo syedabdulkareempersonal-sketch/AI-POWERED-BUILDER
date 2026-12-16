@@ -39,7 +39,7 @@ const D = CAMERA.distance;
 const TWO_PI = Math.PI * 2;
 const WHITE = [1, 1, 1];
 
-const FEATHER = 0.06;               // restore sweep edge softness (fraction of the width)
+const FEATHER = 0.22;               // the restore sweep completes the reference this far behind its light
 const [CX, CY] = refToWorld(1385, 900); // figure centre (world) — the vortex axis
 const OMEGA_GAIN = 1.1;             // vortex angle = OMEGA_GAIN * integral(state.vortex)
 const SWIRL = 0.9;                  // differential rotation numerator
@@ -394,7 +394,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   const pQx = new Float32Array(N);   // target expressed in that frame (relative to C)
   const pQy = new Float32Array(N);
   const pTurb = new Float32Array(N * 8);
-  const pCol = new Float32Array(N * 3);  // target colour 0..1
+  const pCol = new Float32Array(N * 3);  // in-flight arrival colour 0..1 (target colour, rim-lit floor)
   const pEn = new Float32Array(N * 3);   // energy colour 0..1
   const pCell = new Int32Array(N);
   const pPack = new Uint32Array(N);      // ABGR (no alpha) for the mosaic
@@ -432,7 +432,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       pNy[j] = Math.sin(phi);
       const te = e0 + (e1 - e0) * (0.55 * (letter / 5) + 0.45 * h0);
       const win = BEATS.stages[stage];
-      const tl = win[0] + Math.max(0.05, win[1] - win[0] - 0.25) * rank + 0.25 * h1;
+      const tl = win[0] + Math.max(0.05, win[1] - win[0] - 0.12) * rank + 0.1 * h1;
       const fl = mix(f0, f1, h2);
       pTe[j] = te;
       pTl[j] = tl;
@@ -458,9 +458,14 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
       const r = col[j * 4];
       const g = col[j * 4 + 1];
       const b = col[j * 4 + 2];
-      pCol[j * 3] = r / 255;
-      pCol[j * 3 + 1] = g / 255;
-      pCol[j * 3 + 2] = b / 255;
+      // in flight a particle takes on its target colour, but never darker than the rim light,
+      // so particles bound for the dark suit and beard stay visible until they land
+      {
+        const side = smoothstep(-0.3, 0.3, pTx[j] - 0.025);
+        pCol[j * 3] = Math.max(r / 255, 0.07 + 0.25 * mix(1.0, 0.22, side));
+        pCol[j * 3 + 1] = Math.max(g / 255, 0.07 + 0.25 * mix(0.1, 0.82, side));
+        pCol[j * 3 + 2] = Math.max(b / 255, 0.07 + 0.25 * mix(0.18, 1.0, side));
+      }
       pPack[j] = (r | (g << 8) | (b << 16)) >>> 0;
       if (stage === 0) {
         // the outline glows with the reference's rim lights: crimson from the left, cyan from the right
@@ -625,6 +630,16 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   const mosaicImg = mosaicCtx.createImageData(GW, GH);
   const mosaic32 = new Uint32Array(mosaicImg.data.buffer);
   let mosaicFinal = false;
+  // coverage of every landed cell (the refinement resolves exactly what was assembled,
+  // including the atmosphere specks outside the person)
+  const cellCover = makeCanvas(GW, GH);
+  {
+    const cg = cellCover.getContext('2d');
+    const img = cg.createImageData(GW, GH);
+    const c32 = new Uint32Array(img.data.buffer);
+    for (let j = 0; j < N; j++) if (pCell[j] >= 0) c32[pCell[j]] = 0xffffffff;
+    cg.putImageData(img, 0, 0);
+  }
 
   function buildGenericSprites() {
     // soft round glow
@@ -1020,11 +1035,18 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     }
     refMasked = makeCanvas(W, H);
     {
+      // refinement mask: the person matte plus every landed cell
+      const m = makeCanvas(W, H);
+      const mg = m.getContext('2d');
+      mg.imageSmoothingEnabled = true;
+      mg.imageSmoothingQuality = 'high';
+      mg.drawImage(personMask.canvas, 0, 0, W, H);
+      mg.imageSmoothingEnabled = false;
+      mg.drawImage(cellCover, 0, 0, GW, GH, 0, 0, GW * step * kx, GH * step * ky);
       const g = refMasked.getContext('2d');
       g.drawImage(refCanvas, 0, 0);
       g.globalCompositeOperation = 'destination-in';
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(personMask.canvas, 0, 0, W, H);
+      g.drawImage(m, 0, 0);
     }
     // vignette: rendered on demand for the current strength (see drawVignette)
     vignetteCanvas = makeCanvas(W, H);
@@ -1767,8 +1789,8 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
   function drawRestore(state) {
     const front = (state.restore == null ? -1 : state.restore) * W;
     const f = FEATHER * W;
-    const xa = front - f / 2;
-    const xb = front + f / 2;
+    const xa = front - f;
+    const xb = front;
     if (xb > 0) {
       const hard = Math.floor(clamp(xa, 0, W));
       if (hard > 0) ctx.drawImage(refCanvas, 0, 0, hard, H, 0, 0, hard, H);
@@ -1891,7 +1913,7 @@ export function createCanvasEngine(canvas, assets, opts = {}) {
     ctx.imageSmoothingQuality = 'low';
 
     const restore = state.restore == null ? -1 : state.restore;
-    const covered = t >= BEATS.restoreSweep[1] || restore * W - 0.5 * FEATHER * W >= W;
+    const covered = t >= BEATS.restoreSweep[1] || restore * W - FEATHER * W >= W;
     if (covered) {
       // the final composition is exactly the reference frame
       ctx.drawImage(refCanvas, 0, 0);

@@ -7373,6 +7373,12 @@
    "visible": 1.0
   }
  ],
+ "tint": {
+  "file": "letters-tint.png",
+  "width": 1360,
+  "height": 765,
+  "bevel": 27.0
+ },
  "stages": [
   "silhouette",
   "cap",
@@ -7433,11 +7439,5 @@
   "cap_top": 160,
   "cap_bottom": 489
  },
- "positionScale": 8,
- "tint": {
-  "file": "letters-tint.png",
-  "width": 1360,
-  "height": 765,
-  "bevel": 27.0
- }
+ "positionScale": 8
 }

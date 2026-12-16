@@ -6,14 +6,39 @@
  *    soft shoulder (identity below 0.8, so assembled colours stay exact),
  *    linear -> sRGB, vignette, grain
  *  then the reference blueprint is resolved in:
- *    refine   inside the person matte, the particle mosaic resolves into the
+ *    refine   wherever a particle has landed (the person and the specks of the
+ *             surrounding atmosphere), the particle mosaic resolves into the
  *             full-detail portrait (sub-cell detail only)
  *    restore  a light sweep restores the glass reflections of KAREEM and the
- *             exact reference frame behind it
+ *             exact reference frame in its wake (a wide, soft front)
  *  Post effects act on the scene only, so the last frame is the reference itself.
  */
 import * as THREE from '../../vendor/three.module.min.js';
 import { COMPOSITION } from '../config.js';
+
+/**
+ * Coverage of the landed particle cells at half the reference resolution: every target
+ * fills the cell its particle draws (step x 1.12 reference px, plus a pixel of margin), so
+ * the refinement resolves exactly the cells that were assembled, including the specks of
+ * the atmosphere outside the person and the outline cells that overhang the matte.
+ */
+function cellCoverage(P, w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  const k = w / COMPOSITION.width;
+  const s = ((P.step || 3) * 1.12 + 1.5) * k;
+  const W2 = COMPOSITION.width / 2;
+  const H2 = COMPOSITION.height / 2;
+  for (let i = 0; i < P.count; i++) {
+    const x = (P.target[i * 2] * 1000 + W2) * k;
+    const y = (H2 - P.target[i * 2 + 1] * 1000) * k;
+    g.fillRect(x - s / 2, y - s / 2, s, s);
+  }
+  return c;
+}
 import { FULLSCREEN_VERT, HASH } from './glsl.js';
 
 const PREFILTER = /* glsl */ `
@@ -75,6 +100,7 @@ uniform sampler2D tBloom;
 uniform sampler2D tRef;
 uniform sampler2D tPerson;
 uniform sampler2D tLetters;
+uniform sampler2D tCells;     // coverage of the landed particle cells
 uniform vec2 uRes;
 uniform float uAspect;
 uniform float uBloom;
@@ -159,15 +185,18 @@ void main() {
                    + texture2D(tRef, ruv + px * vec2(-0.25, 0.25)).rgb
                    + texture2D(tRef, ruv + px * vec2(0.25, 0.25)).rgb);
   float person = texture2D(tPerson, ruv).r;
-  float wP = uRefine * smoothstep(0.0, 0.55, person);
+  float onPerson = smoothstep(0.0, 0.55, person);
+  float wP = uRefine * max(onPerson, texture2D(tCells, ruv).r);
   float x = uv.x + (ruv.y - 0.5) * 0.12;
-  float wR = 1.0 - smoothstep(uRestore - 0.08, uRestore + 0.004, x);
+  // the restore front: the reference is complete 0.22 behind the light
+  float wR = 1.0 - smoothstep(uRestore - 0.22, uRestore + 0.004, x);
   float w = max(wP, wR);
   vec3 outc = mix(col, ref, w);
-  // the restore sweep: a glint travelling over the glass letters
-  float lm = texture2D(tLetters, ruv).r;
+  // the restore sweep: a glint travelling over the visible glass letters (never the
+  // letters hidden behind the figure, and no light on the figure itself)
+  float lm = texture2D(tLetters, ruv).r * (1.0 - onPerson);
   float g = exp(-pow((x - uRestore) / 0.02, 2.0)) * uRestoreAmt;
-  outc += g * (0.42 * lm + 0.035) * mix(vec3(1.0, 0.62, 0.66), vec3(0.66, 0.95, 1.0), smoothstep(0.3, 0.7, uv.x));
+  outc += g * (0.42 * lm + 0.035 * (1.0 - onPerson)) * mix(vec3(1.0, 0.62, 0.66), vec3(0.66, 0.95, 1.0), smoothstep(0.3, 0.7, uv.x));
   gl_FragColor = vec4(clamp(outc, 0.0, 1.0), 1.0);
 }
 `;
@@ -205,6 +234,7 @@ export function createPost(renderer, assets, opts) {
   const refTex = imageTexture(assets.reference);
   const personTex = imageTexture(assets.personMask);
   const lettersTex = imageTexture(assets.lettersMask);
+  const cellsTex = imageTexture(cellCoverage(assets.particles, assets.personMask.width, assets.personMask.height));
 
   const mk = (frag, uniforms) =>
     new THREE.ShaderMaterial({ uniforms, vertexShader: FULLSCREEN_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
@@ -229,6 +259,7 @@ export function createPost(renderer, assets, opts) {
     tRef: { value: refTex },
     tPerson: { value: personTex },
     tLetters: { value: lettersTex },
+    tCells: { value: cellsTex },
     uRes: { value: new THREE.Vector2(1, 1) },
     uAspect: { value: COMPOSITION.aspect },
     uBloom: { value: 0.4 },
@@ -323,7 +354,7 @@ export function createPost(renderer, assets, opts) {
     dispose() {
       sceneRT.dispose();
       down.concat(up).forEach((r) => r.dispose());
-      [refTex, personTex, lettersTex].forEach((t2) => t2.dispose());
+      [refTex, personTex, lettersTex, cellsTex].forEach((t2) => t2.dispose());
       [prefilter, downMat, upMat, compMat].forEach((m) => m.dispose());
     },
   };

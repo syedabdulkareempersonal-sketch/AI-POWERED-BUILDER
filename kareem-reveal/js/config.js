@@ -134,7 +134,7 @@ export const TUNING = Object.freeze({
   sparksPerImpact: 190,
   // dust
   dustCount: 1200,
-  finalDustCount: 900,
+  finalDustCount: 260,
 });
 
 /** Feature tiers. Decided once at boot (see caps.js). */

@@ -178,7 +178,8 @@ varying float vSoft;
 void main() {
   float D = uCamD;
   float z = mix(-2.8, 1.05, pow(aSeed.z, 1.25));
-  if (uOverlay > 0.5) z = mix(-1.6, 0.6, aSeed.z);
+  // final-hold specks float close to the picture plane: few, fine and in focus
+  if (uOverlay > 0.5) z = mix(-0.35, 0.25, aSeed.z);
   float sc = (D - z) / D;
   float hx = 1.36 * sc + 0.12;
   float hy = 0.765 * sc + 0.12;
@@ -203,7 +204,7 @@ void main() {
   float twinkle = 0.6 + 0.4 * sin(uTime * (0.7 + 2.3 * aSeed2.y) + ph * 3.0);
   float energy = pow((size + 1.0) / diam0, 2.0) * resNorm;
   vAmp = uAmount * (0.07 + 0.2 * aSeed2.x) * twinkle * (1.0 + 4.0 * catchLight) * max(energy, 0.02 * resNorm);
-  if (uOverlay > 0.5) vAmp = uAmount * (0.10 + 0.2 * aSeed2.x) * twinkle * max(energy, 0.08 * resNorm);
+  if (uOverlay > 0.5) vAmp = uAmount * (0.35 + 0.45 * aSeed2.x) * twinkle * max(energy, 0.08 * resNorm);
   vec3 silver = vec3(0.8, 0.86, 0.95);
   vec3 crimson = vec3(1.0, 0.18, 0.22);
   vec3 cyan = vec3(0.3, 0.8, 1.0);

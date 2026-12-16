@@ -27,6 +27,10 @@ capturing frames, exporting video and running the automated checks.
 ```sh
 python3 tools/build_assets.py --reference source/reference-lossless.webp --person tools/person_alpha.png \
         [--out assets] [--debug /tmp/kareem-debug] [--seed 20261215]
+
+# only the letter tint map (about a minute): letters-tint.png and the tint entry of meta.json
+python3 tools/build_assets.py --reference source/reference-lossless.webp --person tools/person_alpha.png \
+        --out assets --tint-only
 ```
 
 * `--reference`: the original reference frame, losslessly stored as `source/reference-lossless.webp`
@@ -38,7 +42,10 @@ python3 tools/build_assets.py --reference source/reference-lossless.webp --perso
 * Outputs:
   * `reference.webp`, `reference.jpg`
   * `person-mask.png`, `letters-mask.png` (1360x765)
-  * `letters-sdf.png`
+  * `letters-sdf.png` (16-bit distance atlas) and `letters-height.png` (inflation height of the faces)
+  * `letters-tint.png` (1360x765, sRGB): the reference's glass-face colour per letter, low-pass filtered
+    with normalised convolution, and filled in where the person hides the letter. Areas the reference
+    never shows fall back to the `PALETTE.letterBody` colours of `js/config.js`.
   * `particles-{hi,lo,cv}.bin` (16-byte records; see the docstring of `build_assets.py`)
   * `meta.json`: letter outlines, rims, ink boxes, stages, tiers and calibration.
 * After a rebuild, run QA again. `qa.cjs --reuse-frames` notices the changed files and re-renders by itself.
@@ -170,7 +177,7 @@ must import numpy, scipy and PIL.
 | e | black frames / flicker (2.5-29.9 s) | Mean luma never falls below 0.004 after 3.0 s. A step between samples is at most 0.03 + 0.10 x dt, except within 0.12 s after an impact. The worst offenders are listed. |
 | f | particle coverage (11.8 s) | At least 10 of 12 cells in a 4x3 grid have more than 0.2 % particle-light pixels outside the word. A baseline at 8.2 s, before the swarm, warns if the metric is not discriminative. |
 | g | portrait (19.7 s; face at 16.4 s) | Inside `person-mask` (alpha > 0.5), after a 6 ref-px blur: luma Pearson >= 0.85 and mean abs RGB error < 0.09. In the face box at 16.4 s the correlation is >= 0.7. |
-| h | stage order | The first time each region correlates > 0.6 with the reference is non-decreasing (0.3 s slack) in the order silhouette, cap, face, beard, hand, suit. The regions are the spec boxes intersected with the person mask; silhouette is a 12 px inner contour band. |
+| h | stage order | The first time each region correlates > 0.6 with the reference is non-decreasing (0.3 s slack) in the order silhouette, cap, face, beard, hand, suit. The regions are the spec boxes intersected with the person mask; silhouette is a 12 px inner contour band. The silhouette also counts as landed when it shows as a lit outline (frame luma correlates > 0.6 with a ridge on its stage band), because the engines draw it glowing in the rim-light colours until the figure fills in. |
 | i | determinism (extra) | 11.8 s, 4.0 s and 16.4 s are rendered again after the whole series and must match the first render (PSNR >= 45 dB). This enforces the engine contract that `render(state, t)` is a pure function of t. |
 
 ### Calibration notes and deviations from the first spec
@@ -193,6 +200,11 @@ must import numpy, scipy and PIL.
 * **d.** Resampling the reference alone gives 36.7-46 dB and SSIM >= 0.977.
   * The vignette that `timeline.js` still applies in the final hold costs about 1 dB.
   * Film grain at 0.045 gives 28 dB. A gamma or sRGB mix-up gives 18 dB.
+* **h.** The glowing silhouette outline (rim-light colours, added so that the outline reads as a figure
+  over the letters instead of as dark cracks) is far brighter than the reference's edge pixels, so its band
+  correlation stays near 0.4-0.55 until the glow fades. The lit-outline criterion measures the same event
+  by shape: the full and lite tiers cross it at 13.25 s, while letters, the swarm, and a figure filling in
+  from the inside stay below 0.6. With the stage windows reversed (mock fault) the check still fails.
 * **i** is an addition to the original spec. It is the only check that catches accumulated simulation
   state.
 

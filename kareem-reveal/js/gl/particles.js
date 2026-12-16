@@ -53,9 +53,21 @@ float behindGlass(vec3 p) {
 // the silhouette outline lands first and glows with the reference's rim lights (crimson
 // from the left, cyan from the right) until the figure has filled in
 uniform float uSilGlow;
+vec3 rimTint(float x) {
+  return mix(vec3(1.0, 0.1, 0.18), vec3(0.22, 0.82, 1.0), smoothstep(-0.3, 0.3, x - 0.025));
+}
 vec3 silColor(float x) {
-  float side = smoothstep(-0.3, 0.3, x - 0.025);
-  return mix(vec3(1.0, 0.1, 0.18), vec3(0.22, 0.82, 1.0), side) * 1.5 + vec3(0.5, 0.55, 0.6);
+  return rimTint(x) * 1.5 + vec3(0.5, 0.55, 0.6);
+}
+// colour a particle takes on as it nears its target: the target colour, but never darker
+// than the rim light, so particles bound for the dark suit and beard stay visible until
+// they land
+vec3 arrivalColor(vec3 tgt, float x) {
+  return max(tgt * 1.6, 0.12 * rimTint(x) + 0.03);
+}
+// a short rim-lit flash while a landed cell fades in
+vec3 landFlash(float land, float x) {
+  return 4.0 * land * (1.0 - land) * (0.25 * rimTint(x) + vec3(0.08));
 }
 float twinkle(vec4 r, float t) {
   if (r.y < 0.91) return 1.0;
@@ -173,7 +185,7 @@ void main() {
     vec2 sN = (cN.xy / cN.w * 0.5 + 0.5) * uViewport;
     vec2 s = sN + position.xy * (0.5 * uCellPx * (1.0 + 0.8 * sil));
     gl_Position = vec4((s / uViewport * 2.0 - 1.0) * cN.w, cN.z, cN.w);
-    vColor = tgt + sil * silColor(pn.x);
+    vColor = tgt + sil * silColor(pn.x) + landFlash(land, pn.x);
     vAmp = a;
     vHead = 0.0;
     vSoft = 0.0;
@@ -202,7 +214,7 @@ void main() {
   vSoft = clamp(coc / hw0, 0.0, 1.0);
   float toward = smoothstep(0.3, 0.84, pp.w);
   vec3 e = energyColor(aMeta.x, r);
-  vec3 dest = max(tgt * 1.6, vec3(0.015)) + (aMeta.y < 0.5 ? 0.5 * uSilGlow : 0.0) * silColor(pn.x);
+  vec3 dest = arrivalColor(tgt, pn.x) + (aMeta.y < 0.5 ? 0.5 * uSilGlow : 0.0) * silColor(pn.x);
   vColor = mix(e, dest, toward);
   float amp = uGlow * a * energy * twinkle(r, uTime) * glintGain(key) * far * behindGlass(pn.xyz);
   // half of the light sits in a glint at the head, the rest is spread along the trail
@@ -412,7 +424,7 @@ void main() {
   if (uPass < 0.5) {
     float sil = aInfo.x < 0.5 ? uSilGlow : 0.0;
     gl_PointSize = uCellPx * (1.0 + 0.8 * sil);
-    vColor = tgt + sil * silColor(m.pos.x);
+    vColor = tgt + sil * silColor(m.pos.x) + landFlash(m.land, m.pos.x);
     vAmp = a;
     vSoft = 0.0;
     return;
@@ -428,7 +440,7 @@ void main() {
   gl_PointSize = diam;
   vSoft = clamp(2.0 * coc / diam0, 0.0, 1.0);
   float toward = smoothstep(0.3, 0.84, m.u);
-  vec3 dest = max(tgt * 1.6, vec3(0.015)) + (aInfo.x < 0.5 ? 0.5 * uSilGlow : 0.0) * silColor(m.pos.x);
+  vec3 dest = arrivalColor(tgt, m.pos.x) + (aInfo.x < 0.5 ? 0.5 * uSilGlow : 0.0) * silColor(m.pos.x);
   vColor = mix(energyColor(aInfo.z, r), dest, toward);
   vAmp = uGlow * a * max(pow((size + 1.0) / diam0, 1.3), 0.06) * pow(diam0 * uPxScale / diam, 2.0)
        * twinkle(r, uTime) * glintGain(aKey) * far * behindGlass(m.pos);

@@ -162,6 +162,13 @@ SILHOUETTE_BAND_PX = 12      # silhouette region = inner contour band of the per
                              #   (build_assets.py puts the silhouette stage on a 9 px band)
 STAGE_CORR = 0.60            # a region has "landed" when its correlation with the reference exceeds 0.6
 STAGE_TOL = 0.30             # landing times must be non-decreasing in STAGE_ORDER, with 0.3 s slack
+OUTLINE_CORR = 0.60          # the silhouette may instead land as a lit outline: the engines draw it glowing in
+                             #   the rim-light colours until the figure has filled in, which no colour
+                             #   comparison of its band can see. "Lit outline" = the blurred frame luma
+                             #   correlates > 0.6 with a ridge on the 9 px stage band (centre 4.5 ref px inside
+                             #   the contour), over a ring of OUTLINE_RING_PX on both sides of it. Letters,
+                             #   swarm, or a figure filling in from the inside (a step, not a ridge) stay below.
+OUTLINE_RING_PX = 40         # ref px each side of the ridge centre
 
 # =====================================================================================
 # i. determinism (engine contract: render(state, t) is a pure function of t)
@@ -432,6 +439,7 @@ class Evaluator:
         G = self.geo(self.qa_size)
         letter_boxes = [G.box(L['ink']) for L in self.meta['letters']]
         regions = self.stage_regions(G)
+        outline = self.outline_ridge(G)
         t0 = time.time()
         times = self.frames.times('qa')
         for k, t in enumerate(times):
@@ -444,6 +452,7 @@ class Evaluator:
             if t >= need_regions_from - 1e-6 and t <= PORTRAIT_T + 1e-6:
                 ys = blur(y, G.sigma)
                 s['regions'] = {name: pearson(ys[m], G.ref_y_s[m]) for name, m in regions.items()}
+                s['outline'] = pearson(ys[outline[0]], outline[1])
             self.series[t] = s
             if (k + 1) % 50 == 0:
                 log(f'  summarized {k + 1}/{len(times)} frames ({time.time() - t0:.1f}s)')
@@ -457,6 +466,16 @@ class Evaluator:
         for name, boxes in STAGE_BOXES.items():
             regions[name] = G.box_mask(boxes) & G.person
         return regions
+
+    def outline_ridge(self, G):
+        """(ring mask, ridge values on it) for the lit-outline form of the silhouette (see OUTLINE_CORR)"""
+        np = self.np
+        from scipy import ndimage
+        d = ndimage.distance_transform_edt(~G.person) - ndimage.distance_transform_edt(G.person)
+        c = -4.5 * G.sx
+        w = float(np.hypot(G.sigma, 4.5 * G.sx))
+        ring = np.abs(d - c) <= OUTLINE_RING_PX * G.sx
+        return ring, np.exp(-((d[ring] - c) / w) ** 2)
 
     # ------------------------------------------------------------- b. letter order
     def check_b(self):
@@ -844,14 +863,22 @@ class Evaluator:
         if len(ts) < 5:
             return missing('h', name, f'series between {a:.2f} and {PORTRAIT_T} s')
         curves = {r: [self.series[t]['regions'][r] for t in ts] for r in STAGE_ORDER}
+        outline = [self.series[t].get('outline', float('nan')) for t in ts]
         first = {}
+        how = {}
         for r in STAGE_ORDER:
             c = curves[r]
             first[r] = None
             for k, v in enumerate(c):
                 nxt = c[k + 1] if k + 1 < len(c) else v
-                if v > STAGE_CORR and nxt > STAGE_CORR:
+                band = v > STAGE_CORR and nxt > STAGE_CORR
+                lit = False
+                if r == 'silhouette':
+                    o, on = outline[k], outline[k + 1] if k + 1 < len(outline) else outline[k]
+                    lit = o > OUTLINE_CORR and on > OUTLINE_CORR
+                if band or lit:
                     first[r] = ts[k]
+                    how[r] = 'band colours' if band else 'lit outline'
                     break
         problems = []
         for r in STAGE_ORDER:
@@ -863,18 +890,21 @@ class Evaluator:
         ok = not problems
         windows = dict(zip(['silhouette', 'cap', 'face', 'beard', 'hand', 'suit'], self.beats['stages']))
         img = 'h_stage_curves.png'
-        plot_series(os.path.join(self.images_dir, img), ts, curves, hlines=[(STAGE_CORR, 'landed')],
+        plot_series(os.path.join(self.images_dir, img), ts, dict(curves, **{'silhouette outline': outline}),
+                    hlines=[(STAGE_CORR, 'landed')],
                     marks=[(first[r], r) for r in STAGE_ORDER if first[r] is not None], ylim=(-0.2, 1.0),
                     title='h. correlation with the reference per region')
         md = ['| stage | landing window | first t with corr > %.1f | corr @ %.1fs |' % (STAGE_CORR, PORTRAIT_T), '|---|---|---|---|']
         for r in STAGE_ORDER:
             w = windows[r]
-            md.append(f'| {r} | {w[0]:.2f} - {w[1]:.2f} | {fmt(first[r], 2)} | {curves[r][-1]:.3f} |')
+            md.append(f'| {r} | {w[0]:.2f} - {w[1]:.2f} | {fmt(first[r], 2)}'
+                      f'{" (" + how[r] + ")" if r in how and r == "silhouette" else ""} | {curves[r][-1]:.3f} |')
         md += [''] + ([f'**{p}**' for p in problems] or [f'Landing order respects {" < ".join(STAGE_ORDER)} (tolerance {STAGE_TOL} s).'])
         md += ['', f'Regions: spec boxes intersected with the person mask; silhouette = {SILHOUETTE_BAND_PX} ref px inner '
                    f'contour band. {len(ts)} frames from {ts[0]} to {ts[-1]} s.', '', f'![stages]({self.img_rel(img)})']
         summary = ('landing order ' + ' < '.join(f'{r} {fmt(first[r], 2)}' for r in STAGE_ORDER)) if ok else '; '.join(problems)
-        return result('h', name, ok, summary, '\n'.join(md), {'times': ts, 'curves': curves, 'first': first}, [self.img_rel(img)])
+        return result('h', name, ok, summary, '\n'.join(md),
+                      {'times': ts, 'curves': curves, 'outline': outline, 'first': first, 'how': how}, [self.img_rel(img)])
 
     # ------------------------------------------------------------- i. determinism
     def check_i(self):

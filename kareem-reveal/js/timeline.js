@@ -177,7 +177,7 @@ export function createTimeline(gsap) {
     repel: 0,               // free particles are pushed out of the forming figure
     swarm: 0,               // airborne swarm visibility
     refine: 0,              // portrait refinement (particle mosaic -> full detail)
-    restore: -0.15,         // restore sweep front (0..1 across the frame)
+    restore: -0.1,          // restore sweep front (0..1 across the frame)
     restoreAmt: 0,
     finalDust: 0,           // subtle floating particles in the final hold
     bloom: 1,
@@ -221,8 +221,11 @@ export function createTimeline(gsap) {
   });
   hazePts.push([BEATS.letterDim[0], 0.365], [BEATS.letterDim[1], 0.22, 'power2.inOut']);
   track('haze', hazePts);
+  // the word lifts a little as the portrait settles; the restore sweep then brings it back
+  // to its full reflections (ahead of the light the glass stays slightly subdued)
   track('wordDim', [[BEATS.letterDim[0], 1], [BEATS.letterDim[1], 0.52, 'power2.inOut'],
-    [BEATS.stabilize[0] - 0.1, 0.52], [BEATS.restoreSweep[0] + 0.3, 0.9, 'power2.inOut']]);
+    [BEATS.stabilize[0] - 0.1, 0.52], [BEATS.restoreSweep[0] + 0.2, 0.76, 'power2.inOut'],
+    [BEATS.restoreSweep[1], 0.86, 'sine.inOut']]);
   track('wordSheen', [[BEATS.wordSheen[0], -0.3], [BEATS.wordSheen[1], 1.3, 'power2.inOut']]);
   track('wordSheenAmt', [[BEATS.wordSheen[0], 0], [BEATS.wordSheen[0] + 0.2, 1], [BEATS.wordSheen[1] - 0.2, 1],
     [BEATS.wordSheen[1], 0]]);
@@ -232,7 +235,9 @@ export function createTimeline(gsap) {
     [BEATS.stages[6][1] - 0.4, 1], [BEATS.stages[6][1] + 0.2, 0, 'power1.in']]);
   track('swarm', [[BEATS.emerge[0], 0], [BEATS.emerge[0] + 0.6, 1, 'power2.out']]);
   track('refine', [[BEATS.refinePortrait[0], 0], [BEATS.refinePortrait[1], 1, 'power2.inOut']]);
-  track('restore', [[BEATS.restoreSweep[0], -0.15], [BEATS.restoreSweep[1], 1.15, 'power1.inOut']]);
+  // front of the restore sweep (the composite completes the reference 0.22 behind it; the
+  // front is slanted by +-0.06, so it must reach 1.06 + 0.22 for the whole frame)
+  track('restore', [[BEATS.restoreSweep[0], -0.1], [BEATS.restoreSweep[1], 1.32, 'sine.inOut']]);
   track('restoreAmt', [[BEATS.restoreSweep[0], 0], [BEATS.restoreSweep[0] + 0.25, 1, 'power2.out'],
     [BEATS.restoreSweep[1] - 0.3, 1], [BEATS.restoreSweep[1], 0, 'power2.in']]);
   track('finalDust', [[BEATS.finalHold[0] - 0.9, 0], [BEATS.finalHold[0] + 1.2, 1, 'power2.inOut']]);

@@ -46,12 +46,12 @@ With `prefers-reduced-motion`, the page opens on the final composition and offer
 | time (s) | phase | what happens |
 |---|---|---|
 | 0 – 2.6 | 01 intro | black frame, faint dust, a controlled horizontal light sweep (crimson → cyan) |
-| 2.3 – 7.6 | 02 stamping | each letter glints in the dark, flies in from depth along its own view ray, stamps at its exact final position (flash, short vibration, radial ripple, metal sparks) and then stays still. Impacts: K 2.95, A 3.80, R 4.62, E 5.42, E 6.18, M 7.04 |
+| 2.3 – 7.6 | 02 stamping | each letter glints in the dark, flies in from depth along its own view ray, stamps at its exact final position (flash, short vibration of the letter, radial ripple, metal sparks falling from its rim) and then stays perfectly still. The camera is locked. Impacts: K 2.95, A 3.80, R 4.62, E 5.42, E 6.18, M 7.04 |
 | 7.6 – 8.7 | hold | the complete word holds while a reflection travels across it |
 | 8.55 – 12.4 | 03 expansion | particles lift off the letter rims, crimson from K‑A‑R and cyan from E‑E‑M, and spread across the whole frame on two trailing spiral arms. Curl-noise flow, depth parallax, depth of field and glowing motion trails |
 | 10.2 – 19.4 | vortex | a coordinated swirl around the figure; free particles are pushed off the forming silhouette |
 | 12.35 – 19.55 | 04 assembly | particles fly in and land on their exact targets in this order: silhouette, cap, face and sunglasses, beard and facial detail, raised hand and fingers, suit and shirt, surrounding particle atmosphere |
-| 19.55 – 22.55 | final | stabilise, refine the portrait, restore the metallic reflections of the word with a sweep, remove excess motion |
+| 19.55 – 22.55 | final | stabilise; every landed cell resolves into the reference detail (refine); a soft light sweep restores the metallic reflections of the word; excess motion is removed |
 | 22.55 – 30 | hold | the final frame (the reference composition) with a few floating particles |
 
 All beats are in `js/config.js` (`BEATS`). Timing is identical on every tier.
@@ -67,15 +67,16 @@ js/timeline.js               global timeline controller: GSAP timeline + pure pe
                              camera shake and impact pulses (seekable to any time)
 js/assets.js                 loads the reference, mattes, letter atlas and particle records
 js/gl/engine.js              WebGL renderer: scenes, render order, adaptive quality
-js/gl/letters.js             typography engine + glass/metal material (SDF atlas, tube profile,
-                             studio reflections, stamping along the view ray, motion blur)
+js/gl/letters.js             typography engine + glass/metal material (SDF atlas, quarter-round
+                             bevel, ring-light studio reflections, body colour from the reference,
+                             stamping along the view ray, motion blur)
 js/gl/particles.js           GPU particle simulation (position passes into float targets,
                              instanced streak quads) and the lite vertex-evaluated variant
 js/gl/glsl.js                shared GLSL: noise, curl flow, closed-form particle motion
                              (emergence, expansion, vortex, repulsion, flight, landing)
 js/gl/fx.js                  background sweep and haze, dust, impact rings, sparks
-js/gl/post.js                HDR bloom chain, ripple distortion, chromatic aberration,
-                             tone curve, grain; the final-frame restore
+js/gl/post.js                HDR bloom chain, ripple distortion, chromatic aberration pulse,
+                             tone curve, grain; the final refine and restore sweep
 js/gl/sdf.js                 person distance field (exact EDT) for repulsion
 js/canvas/engine2d.js        Canvas2D fallback renderer (same timeline, 23k particles)
 tools/                       asset builder, static server, frame capture / MP4 export, QA
@@ -88,7 +89,10 @@ source/                      the reference frame, stored losslessly (input of th
 
 * the six letterforms are traced as polygons (`tools/letterforms.py`) on the reference's exact
   glyph positions, and stored as a 16-bit signed-distance atlas (`letters-sdf.png`, high byte
-  in R, low byte in G);
+  in R, low byte in G) with an inflation height map (`letters-height.png`) for the domed faces;
+* the colour of the reference's own glass faces, low-pass filtered per letter and extended under
+  the parts hidden by the person (`letters-tint.png`), gives the letter shader its body colour,
+  so the rendered word matches the reference before the final frame takes over;
 * the person matte is split into the seven assembly stages (silhouette band, cap, face and
   glasses, beard and facial detail, hand, suit and shirt, surrounding particles);
 * every stage is sampled into particle targets (position, colour from the reference, rank within
