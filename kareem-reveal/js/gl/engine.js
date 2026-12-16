@@ -83,7 +83,10 @@ export async function createGLEngine(canvas, assets, tier, opts = {}) {
 
   const scene = new THREE.Scene();
   const dust = createDust(TUNING.dustCount, false, null);
-  const letters = createLetters(assets.meta, assets.atlas, assets.heightAtlas, assets.letterTint);
+  const letters = createLetters(assets.meta, assets.atlas, assets.heightAtlas, assets.glass, assets.glassAux, {
+    mipmaps: renderer.capabilities.isWebGL2,
+    anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
+  });
   const sparks = createSparks(assets.meta);
   const particles = createParticles(renderer, assets, tier, sdf, lettersTex);
   scene.add(dust.object, letters.group, sparks.object, particles.object);

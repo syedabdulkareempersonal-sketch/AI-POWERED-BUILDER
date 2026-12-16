@@ -28,14 +28,16 @@ capturing frames, exporting video and running the automated checks.
 python3 tools/build_assets.py --reference source/reference-lossless.webp --person tools/person_alpha.png \
         [--out assets] [--debug /tmp/kareem-debug] [--seed 20261215]
 
-# only the letter tint map (about a minute): letters-tint.png and the tint entry of meta.json
+# only the letter glass (under a minute): letters-glass.{webp,jpg}, letters-glass-aux.png and the
+# glass entry of meta.json
 python3 tools/build_assets.py --reference source/reference-lossless.webp --person tools/person_alpha.png \
-        --out assets --tint-only
+        --out assets --glass-only
 ```
 
 * `--reference`: the original reference frame, losslessly stored as `source/reference-lossless.webp`
   (2720 x 1530, pixel-identical to the PNG it came from). A rebuild from it reproduces `assets/` byte for
-  byte. The derived `assets/reference.webp` and `assets/reference.jpg` are lossy and are not inputs.
+  byte. The derived `assets/reference.webp` (lossless, the final frame) and `assets/reference.jpg`
+  (lossy fallback for browsers without WebP) are not inputs.
 * `--person`: the person alpha matte (8-bit, any size, resized to the reference).
 * `--out`: the output directory, default `assets/`.
 * `--debug`: writes a PNG for every derived map. `--seed` makes particle sampling reproducible.
@@ -43,9 +45,14 @@ python3 tools/build_assets.py --reference source/reference-lossless.webp --perso
   * `reference.webp`, `reference.jpg`
   * `person-mask.png`, `letters-mask.png` (1360x765)
   * `letters-sdf.png` (16-bit distance atlas) and `letters-height.png` (inflation height of the faces)
-  * `letters-tint.png` (1360x765, sRGB): the reference's glass-face colour per letter, low-pass filtered
-    with normalised convolution, and filled in where the person hides the letter. Areas the reference
-    never shows fall back to the `PALETTE.letterBody` colours of `js/config.js`.
+  * `letters-glass.webp` (2720x1048, sRGB, JPEG fallback `letters-glass.jpg`): the reference's own
+    letter glass for the band of the frame the word occupies (from y = 184), specks of the particle
+    swirl inpainted. Glass the reference hides is rebuilt from visible glass of the same colour group,
+    in three passes: exact-geometry copies found by a coarse-to-fine search over translations, the R's
+    bowl mapped from a straight run of K's stem, and a lookup by depth below the outline, outline
+    normal and height for what is left.
+  * `letters-glass-aux.png` (1360x524): R = how much of the pixel was rebuilt (0 = straight from the
+    reference), G = owning letter x 40 (255 = none), so each letter takes only its own glass.
   * `particles-{hi,lo,cv}.bin` (16-byte records; see the docstring of `build_assets.py`)
   * `meta.json`: letter outlines, rims, ink boxes, stages, tiers and calibration.
 * After a rebuild, run QA again. `qa.cjs --reuse-frames` notices the changed files and re-renders by itself.

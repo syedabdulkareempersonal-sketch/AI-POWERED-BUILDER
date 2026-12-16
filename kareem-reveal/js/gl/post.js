@@ -4,7 +4,7 @@
  *  scene (HDR) -> bloom mip chain -> composite:
  *    impact ripple distortion, chromatic aberration (impact pulses), bloom,
  *    soft shoulder (identity below 0.8, so assembled colours stay exact),
- *    linear -> sRGB, vignette, grain
+ *    linear -> sRGB, vignette (not over the glass letters), grain
  *  then the reference blueprint is resolved in:
  *    refine   wherever a particle has landed (the person and the specks of the
  *             surrounding atmosphere), the particle mosaic resolves into the
@@ -174,7 +174,8 @@ void main() {
     vec3 bl = texture2D(tBloom, suv).rgb;
     col = linearToSrgb(shoulder(sc + bl * uBloom));
     float vr = length((uv - 0.5) * vec2(uAspect, 1.0)) / length(vec2(uAspect, 1.0) * 0.5);
-    col *= 1.0 - uVignette * smoothstep(0.42, 1.08, vr);
+    // the glass letters are the reference's own: the vignette darkens only the space around them
+    col *= 1.0 - uVignette * smoothstep(0.42, 1.08, vr) * (1.0 - texture2D(tLetters, ruv).r);
     float gn = hash12(floor(uv * uRes) + fract(uTime * 7.31) * 517.0) - 0.5;
     col += gn * uGrain * (0.4 + 0.6 * (1.0 - col));
   }

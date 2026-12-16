@@ -67,9 +67,10 @@ js/timeline.js               global timeline controller: GSAP timeline + pure pe
                              camera shake and impact pulses (seekable to any time)
 js/assets.js                 loads the reference, mattes, letter atlas and particle records
 js/gl/engine.js              WebGL renderer: scenes, render order, adaptive quality
-js/gl/letters.js             typography engine + glass/metal material (SDF atlas, quarter-round
-                             bevel, ring-light studio reflections, body colour from the reference,
-                             stamping along the view ray, motion blur)
+js/gl/letters.js             typography engine: each letter's body is the reference's own glass
+                             (letters-glass), clipped to its outline from the SDF atlas; studio
+                             reflections while it flies, impact flash, sheen, stamping along
+                             the view ray, motion blur
 js/gl/particles.js           GPU particle simulation (position passes into float targets,
                              instanced streak quads) and the lite vertex-evaluated variant
 js/gl/glsl.js                shared GLSL: noise, curl flow, closed-form particle motion
@@ -90,9 +91,14 @@ source/                      the reference frame, stored losslessly (input of th
 * the six letterforms are traced as polygons (`tools/letterforms.py`) on the reference's exact
   glyph positions, and stored as a 16-bit signed-distance atlas (`letters-sdf.png`, high byte
   in R, low byte in G) with an inflation height map (`letters-height.png`) for the domed faces;
-* the colour of the reference's own glass faces, low-pass filtered per letter and extended under
-  the parts hidden by the person (`letters-tint.png`), gives the letter shader its body colour,
-  so the rendered word matches the reference before the final frame takes over;
+* the letters are made of the reference's own glass (`letters-glass.webp`): the band of the frame
+  the word occupies, with the specks of the particle swirl lying over the glass inpainted. Glass the
+  reference hides (behind the person, under the dense swirl) is rebuilt from visible glass of the
+  same colour group: exact-geometry copies (same depth below the outline, same outward normal)
+  found by a search over translations, the R's bowl as a straight run of K's stem bent around the
+  counter, and a depth/normal/height lookup for the rest. `letters-glass-aux.png` records which
+  letter owns each pixel and how much of it was rebuilt, so the stamped word is the reference's
+  word, and nothing changes in it when the final frame takes over;
 * the person matte is split into the seven assembly stages (silhouette band, cap, face and
   glasses, beard and facial detail, hand, suit and shirt, surrounding particles);
 * every stage is sampled into particle targets (position, colour from the reference, rank within
@@ -124,7 +130,8 @@ node tools/capture.cjs --tier full --fps 30 --from 0 --to 30 --width 1920 --heig
 node tools/qa.cjs --tier full
 ```
 
-To rebuild the assets from the lossless reference (the result is byte-identical to `assets/`):
+To rebuild the assets from the lossless reference (the result is byte-identical to `assets/`;
+`assets/reference.webp`, the final frame, is itself lossless):
 
 ```sh
 python3 tools/build_assets.py --reference source/reference-lossless.webp --person tools/person_alpha.png

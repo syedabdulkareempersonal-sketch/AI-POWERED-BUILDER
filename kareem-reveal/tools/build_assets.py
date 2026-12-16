@@ -7,12 +7,14 @@ Inputs
   --person      person alpha matte (same size, 8-bit), e.g. BiRefNet output
 
 Outputs (written to --out, default ../assets)
-  reference.webp      final frame, shown exactly at the end of the sequence
+  reference.webp      final frame, lossless: shown exactly at the end of the sequence
   person-mask.png     downsampled person matte used by the final refinement pass
   letters-sdf.png     signed-distance atlas of the six traced letterforms (16-bit: R high, G low)
   letters-height.png  inflation height of the same letterforms, same layout (16-bit: R high, G low)
-  letters-tint.png    low-pass colour of the reference glass faces (half resolution, sRGB),
-                      filled behind the figure from each letter's visible rows
+  letters-glass.webp  the reference's own letter glass for the band of the frame the letters
+                      occupy (sRGB; JPEG fallback): visible glass as the reference shows it, swirl
+                      specks inpainted, hidden glass rebuilt (see build_glass)
+  letters-glass-aux.png  half resolution: R = rebuilt weight, G = owning letter * 40
   particles-hi.bin    particle targets, sampling step 3 px   (GPU tiers)
   particles-lo.bin    particle targets, sampling step 5 px   (lite tier)
   particles-cv.bin    particle targets, sampling step 8 px   (canvas tier)
@@ -39,7 +41,7 @@ import sys
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -483,96 +485,324 @@ def srgb_to_linear(c):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-def letter_palette():
-    """PALETTE.letterBody from js/config.js: per letter [top, middle, bottom] sRGB glass colours"""
-    import re
-    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'js', 'config.js')).read()
-    block = src[src.index('letterBody:'):]
-    block = block[block.index('['):block.index('],\n', block.index('['))]
-    rows = re.findall(r'\[\[([^\]]+)\],\s*\[([^\]]+)\],\s*\[([^\]]+)\]\]', block)
-    pal = [[[float(v) for v in grp.split(',')] for grp in row] for row in rows]
-    assert len(pal) == 6, pal
-    return pal
+def linear_to_srgb(c):
+    c = np.maximum(c, 0)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055)
 
 
-def build_tint(ref_half, letters_half, person_half, letters, out_dir, bevel=27.0):
-    """Colour of each letter's glass face as the reference shows it, low-passed.
+def build_glass(ref8, P, letters, out_dir, dbg=None):
+    """The reference's own letter glass, complete: what the stamped letters are made of.
 
-    Samples only the visible face (deeper than the bevel, away from the figure), with the
-    sparkles and fine glints removed; holes are filled per letter by normalised convolution
-    and, far from any visible glass, by the letter's own row profile. Written at half
-    resolution in sRGB; the shader adds the bevel, reflections and inclusions on top."""
-    H, W, _ = ref_half.shape
-    lin = srgb_to_linear(ref_half.astype(np.float64))
-    L = letters_half
-    P = person_half
-    depth = ndimage.distance_transform_edt(L) * 2.0          # reference px
-    # a 3-texel median drops isolated sparkles (the shader adds its own glitter) but keeps
-    # the crisp highlight bands that give each stroke its volume
-    med = np.stack([ndimage.median_filter(lin[..., c], size=3) for c in range(3)], -1)
-    ys, xs = np.mgrid[0:H, 0:W]
-    best = np.full((H, W), 1e9)
-    owner = np.full((H, W), -1)
-    for i, Lt in enumerate(letters):
-        x0, y0, x1, y1 = [v / 2 for v in Lt['ink']]
-        score = np.maximum(np.maximum(x0 - xs, xs - x1), 0) + np.abs(xs - Lt['center'][0] / 2) * 1e-3
-        upd = L & (score < best)
-        best[upd] = score[upd]
-        owner[upd] = i
-    palette = letter_palette()
-    out = np.zeros((H, W, 3))
-    for i, Lt in enumerate(letters):
-        reg = owner == i
-        valid = reg & (depth > bevel + 6) & (P < 0.03)
-        v = valid.astype(np.float64)
-        # normalised convolution, finest scale with enough support wins
-        est = np.zeros((H, W, 3))
-        got = np.zeros((H, W), bool)
-        for sg in (3, 6, 12, 24, 48, 96, 192):
-            den = ndimage.gaussian_filter(v, sg)
-            num = np.stack([ndimage.gaussian_filter(med[..., c] * v, sg) for c in range(3)], -1)
-            ok = (den > 0.12) & ~got & reg
-            est[ok] = num[ok] / den[ok, None]
-            got |= ok
-        est[reg & ~got] = med[valid].mean(0)
-        rv = reg.astype(np.float64)
-        den = np.maximum(ndimage.gaussian_filter(rv, 0.8), 1e-6)
-        est = np.stack([ndimage.gaussian_filter(est[..., c] * rv, 0.8) for c in range(3)], -1) / den[..., None]
-        # far from visible glass: the letter's calibrated vertical palette (top / middle /
-        # bottom, the same ramp the canvas tier uses)
-        bx0, by0, bx1, by1 = Lt['box']
-        vy = np.clip((by1 - 100.0 - (np.arange(H) + 0.5) * 2.0) / (by1 - by0 - 200.0), 0.0, 1.0)
-        top, mid, bot = (srgb_to_linear(np.array(c, np.float64)) for c in palette[i])
-        k0 = np.clip(vy / 0.5, 0, 1)
-        k0 = k0 * k0 * (3 - 2 * k0)
-        k1 = np.clip((vy - 0.5) / 0.5, 0, 1)
-        k1 = k1 * k1 * (3 - 2 * k1)
-        prof = np.where((vy < 0.5)[:, None], bot + (mid - bot) * k0[:, None], mid + (top - mid) * k1[:, None])
-        sup = ndimage.gaussian_filter(v, 16) / np.maximum(ndimage.gaussian_filter(rv, 16), 1e-6)
-        wv = np.clip(sup / 0.35, 0, 1)[..., None]
-        mixed = prof[:, None, :] * (1 - wv) + est * wv
-        out[reg] = mixed[reg]
-    srgb = np.where(out <= 0.0031308, out * 12.92, 1.055 * np.power(np.maximum(out, 0), 1 / 2.4) - 0.055)
-    img = (np.clip(srgb, 0, 1) * 255 + 0.5).astype(np.uint8)
-    # grow the colour a few texels past the outline so bilinear taps there never read black
-    for _ in range(6):
-        has = img.max(-1) > 0
-        img = np.where(has[..., None], img, ndimage.grey_dilation(img, size=(3, 3, 1)))
-    Image.fromarray(img, 'RGB').save(os.path.join(out_dir, 'letters-tint.png'), optimize=True)
-    log('tint map written')
-    return dict(file='letters-tint.png', width=W, height=H, bevel=bevel)
+    Visible glass is taken from the reference as it is; the specks of the particle swirl
+    lying over it are inpainted. Glass the reference hides (behind the figure, under the
+    dense swirl) is rebuilt in three passes:
+      1. copies of visible glass under translations whose geometry agrees exactly with the
+         hidden part (same depth below the outline, same outward normal, same glass group),
+         found by a coarse-to-fine search (E1 <- E2 and itself, E <- M, R's stem and leg <- K's,
+         A's right leg <- itself, ...);
+      2. the R's bowl: a straight run of K's stem bent around the counter (same depth below the
+         same kind of edge), its colour drawn toward the visible R glass it meets;
+      3. what is left: the group's mean glass as a function of depth below the outline,
+         outline normal and height (a lookup built from the clean visible glass).
+    Written as the letters' band of the frame (sRGB WebP + JPEG fallback) and an aux map at
+    half resolution: R = synthesised weight (0 = reference glass), G = owning letter * 40."""
+    H0, W, _ = ref8.shape
+    y0 = max(0, min(L['box'][1] for L in letters) - 2)
+    y1 = min(H0, max(L['box'][3] for L in letters) + 2)
+    y1 = y0 + ((y1 - y0 + 7) // 8) * 8
+    ref8 = np.ascontiguousarray(ref8[y0:y1])
+    pa = P[y0:y1]
+    H = y1 - y0
+    MARG = 8.0          # glow kept outside the outline (reference px)
+
+    def raster(L):
+        im = Image.new('L', (W, H), 0)
+        dr = ImageDraw.Draw(im)
+        for p in L['paths']:
+            if not p['hole']:
+                dr.polygon([(q[0], q[1] - y0) for q in p['pts']], fill=255)
+        for p in L['paths']:
+            if p['hole']:
+                dr.polygon([(q[0], q[1] - y0) for q in p['pts']], fill=0)
+        return np.asarray(im) > 127
+
+    S = np.full((H, W), -1e9, np.float32)
+    OWN = np.full((H, W), -1, np.int16)
+    for i, L in enumerate(letters):
+        m = raster(L)
+        s = np.where(m, ndimage.distance_transform_edt(m) - 0.5, -ndimage.distance_transform_edt(~m) + 0.5)
+        upd = (s > S) & (s > -40)
+        S[upd] = s[upd]
+        OWN[upd] = i
+    zone = S > -MARG
+    GRP = np.where(OWN >= 3, 1, np.where(OWN >= 0, 0, -1)).astype(np.int8)    # 0 crimson, 1 cyan
+    gy, gx = np.gradient(ndimage.gaussian_filter(np.maximum(S, -20), 1.5))
+    TH = np.arctan2(-gy, -gx).astype(np.float32)                              # outward normal angle
+
+    # specks of the swirl: compact bright chips low in the band / over the figure (the finer
+    # glitter suspended in the glass is part of the letters and stays)
+    lum = (ref8.astype(np.float32) / 255.0) @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    th = cv2.morphologyEx(lum, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+    yy = np.arange(H)[:, None] + y0
+    cand = (th > 0.16) & ((yy > 760) | (pa > 0.0))
+    lab, n = ndimage.label(cand)
+    sizes = ndimage.sum(cand, lab, range(1, n + 1))
+    speck = np.zeros((H, W), bool)
+    for k, (sl, sz) in enumerate(zip(ndimage.find_objects(lab), sizes)):
+        if sz >= 9 and max(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start) <= 30:
+            speck[sl] |= lab[sl] == k + 1
+    dense = ndimage.gaussian_filter(speck.astype(np.float32), 18) > 0.045
+    figure = ndimage.binary_dilation(pa > 0.02, iterations=5)
+    speck_d = ndimage.binary_dilation(speck, iterations=3)
+    ok = zone & ~figure & ~ndimage.binary_dilation(dense, iterations=6)          # visible glass
+    clean8 = cv2.inpaint(ref8, (ok & speck_d).astype(np.uint8) * 255, 6, cv2.INPAINT_TELEA)
+    clean = srgb_to_linear(clean8 / 255.0).astype(np.float32)
+    need = zone & ~ok
+    # donors: clean glass away from the swirl and the figure's edge; the cyan group never
+    # lends the red reflections it shows next to the face
+    redish = (clean[..., 0] > clean[..., 2] * 1.1) & (GRP == 1)
+    donor = ok & ~ndimage.binary_dilation(dense, iterations=14) & ~ndimage.binary_dilation(figure, iterations=6) & ~redish
+    log('glass: visible', int(ok.sum()), 'to rebuild', int(need.sum()))
+
+    def angd(a, b):
+        return np.abs((a - b + np.pi) % (2 * np.pi) - np.pi)
+
+    def accept(py, px, qy, qx):
+        inb = (qy >= 0) & (qy < H) & (qx >= 0) & (qx < W)
+        qy_ = np.clip(qy, 0, H - 1)
+        qx_ = np.clip(qx, 0, W - 1)
+        sp = S[py, px]
+        ds = np.abs(sp - S[qy_, qx_])
+        okd = np.where(sp < 40, ds < 1.6, ds < 5.0)
+        okt = (sp > 45) | (angd(TH[py, px], TH[qy_, qx_]) < 0.3)
+        return inb & donor[qy_, qx_] & (GRP[qy_, qx_] == GRP[py, px]) & okd & okt
+
+    # 1. exact-geometry copies: for every letter, a coarse-to-fine search over translations of
+    #    its group's visible glass (8 px grid under loose tolerances, the best peaks refined to
+    #    1 px under the exact test), then greedy, largest coherent region first. The R takes only
+    #    large copies: what is left of it is its bowl (step 2) and a little lookup.
+    def search(i):
+        g = 0 if i < 3 else 1
+        ys, xs = np.nonzero(need & (OWN == i))
+        if len(ys) < COPY_MIN.get(i, 3000):
+            return []
+        sel = (ys % 8 == 0) & (xs % 8 == 0)
+        cy, cx = ys[sel], xs[sel]
+        src = donor & (GRP == g)
+        rows = np.nonzero(src.any(1))[0]
+        cols = np.nonzero(src.any(0))[0]
+        dys = np.arange((rows.min() - ys.max()) // 8 * 8, rows.max() - ys.min() + 1, 8)
+        dxs = np.arange((cols.min() - xs.max()) // 8 * 8, cols.max() - xs.min() + 1, 8)
+        grid = np.zeros((len(dys), len(dxs)), np.int32)
+        sp, tp = S[cy, cx][:, None], TH[cy, cx][:, None]
+        for k, dy in enumerate(dys):
+            inr = (cy + dy >= 0) & (cy + dy < H)
+            if inr.sum() < 20:
+                continue
+            qy = (cy[inr] + dy)[:, None]
+            qx = cx[inr][:, None] + dxs[None, :]
+            inb = (qx >= 0) & (qx < W)
+            qx = np.clip(qx, 0, W - 1)
+            s = sp[inr]
+            ds = np.abs(s - S[qy, qx])
+            hit = inb & src[qy, qx] & np.where(s < 40, ds < 6.0, ds < 10.0)
+            hit &= (s > 45) | (angd(tp[inr], TH[qy, qx]) < 0.5)
+            grid[k] = hit.sum(0)
+        peak = (grid == ndimage.maximum_filter(grid, size=5)) & (grid * 64 >= 2500)
+        peaks = sorted(np.argwhere(peak), key=lambda q: -grid[q[0], q[1]])[:50]
+        sel = (ys % 3 == 0) & (xs % 3 == 0)
+        ry, rx = ys[sel], xs[sel]
+        out = []
+        for k, j in peaks:
+            best = (0, 0, 0)
+            for ddy in range(-5, 6):
+                for ddx in range(-5, 6):
+                    dx, dy = int(dxs[j]) + ddx, int(dys[k]) + ddy
+                    c = int(accept(ry, rx, ry + dy, rx + dx).sum())
+                    if c > best[0]:
+                        best = (c, dx, dy)
+            if best[0] * 9 >= 2500:
+                out.append((best[0], i, best[1], best[2]))
+        return out
+
+    COPY_MIN = {2: 12000}
+    COPY_OPEN = {2: 21}
+    cands = [c for i in range(len(letters)) for c in search(i)]
+    cands.sort(key=lambda r: -r[0])
+    assigned = np.zeros((H, W), bool)
+    layers = []
+    for c, i, dx, dy in cands:
+        mina = COPY_MIN.get(i, 3000)
+        rem = need & ~assigned & (OWN == i)
+        if rem.sum() < mina:
+            continue
+        ys, xs = np.nonzero(rem)
+        a = accept(ys, xs, ys + dy, xs + dx)
+        if a.sum() < mina:
+            continue
+        m = np.zeros((H, W), np.uint8)
+        m[ys[a], xs[a]] = 1
+        ko = COPY_OPEN.get(i, 15)
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ko, ko))).astype(bool)
+        if m.sum() < mina:
+            continue
+        ys2, xs2 = np.nonzero(need & (OWN == i))
+        a2 = accept(ys2, xs2, ys2 + dy, xs2 + dx)
+        full = np.zeros((H, W), bool)
+        full[ys2[a2], xs2[a2]] = True
+        layers.append((m & ~assigned, full, dx, dy))
+        assigned |= m
+    acc = np.zeros((H, W, 3), np.float32)
+    wacc = np.zeros((H, W), np.float32)
+    for core, full, dx, dy in layers:
+        w = cv2.GaussianBlur(core.astype(np.float32), (0, 0), 2.5) * full
+        ys, xs = np.nonzero(w > 1e-3)
+        acc[ys, xs] += clean[np.clip(ys + dy, 0, H - 1), np.clip(xs + dx, 0, W - 1)] * w[ys, xs, None]
+        wacc[ys, xs] += w[ys, xs]
+    copied = acc / np.maximum(wacc, 1e-6)[..., None]
+    cov = np.clip(wacc / 0.5, 0, 1)
+    log('glass: copies', len(layers), 'cover', int(assigned.sum()))
+
+    # 2. the R's bowl has no straight-stroke twin in its group, so a straight run of K's stem is
+    #    bent around the counter: every bowl pixel takes the stem's glass at the same depth below
+    #    the same kind of edge (outer outline or counter), the stem's length running along the
+    #    bowl (mirrored at the run's ends). Its colour is drawn toward the visible R glass it meets.
+    def outline_parts(L):
+        out = []
+        for want in (False, True):
+            im = Image.new('L', (W, H), 0)
+            dr = ImageDraw.Draw(im)
+            for p in L['paths']:
+                if p['hole'] == want:
+                    dr.polygon([(q[0], q[1] - y0) for q in p['pts']], fill=255)
+            out.append(np.asarray(im) > 127)
+        return out
+
+    def bowl_glass(target=2, source=0, rows=(340, 500), ring_w=168.0, rmed=170.0, feather=5.0,
+                   match=60.0, msig=25.0):
+        outer, hole = outline_parts(letters[target])
+        glyph = outer & ~hole
+        d_out = ndimage.distance_transform_edt(outer)
+        d_in = ndimage.distance_transform_edt(~hole)
+        hy, hx = np.nonzero(hole)
+        yy, xx = np.mgrid[0:H, 0:W]
+        ring = glyph & (d_in <= ring_w) & (xx >= hx.min())
+        u = (np.arctan2(yy - hy.mean(), xx - hx.mean()) + np.pi) * rmed
+        depth = np.minimum(d_out, d_in)
+        so, sh = outline_parts(letters[source])
+        stem = so & ~sh
+        ya, yb = rows[0] - y0, rows[1] - y0
+        xl = np.zeros(H)
+        xr = np.zeros(H)
+        for y in range(ya, yb + 1):
+            c = np.nonzero(stem[y])[0]
+            br = np.nonzero(np.diff(c) > 1)[0]
+            run = c[:br[0] + 1] if len(br) else c
+            xl[y], xr[y] = run[0], run[-1] + 1
+        n = yb - ya
+        uu = u % (2 * n)
+        ysrc = ya + np.where(uu < n, uu, 2 * n - uu)
+        yi = np.clip(np.round(ysrc).astype(int), ya, yb)
+        dd = np.minimum(depth, (xr[yi] - xl[yi]) / 2)
+        xsrc = np.where(d_in < d_out, xr[yi] - dd, xl[yi] + dd)
+        fill = np.stack([ndimage.map_coordinates(clean[..., c], [ysrc, xsrc], order=1, mode='nearest')
+                         for c in range(3)], -1).astype(np.float32)
+        vis = ndimage.binary_erosion(ok, iterations=4)
+
+        def nblur(img, wgt):
+            num = np.stack([cv2.GaussianBlur((img[..., c] * wgt).astype(np.float32), (0, 0), msig)
+                            for c in range(3)], -1)
+            den = cv2.GaussianBlur(wgt.astype(np.float32), (0, 0), msig)
+            return num / np.maximum(den, 1e-6)[..., None], den
+
+        lfv, dv = nblur(clean, (vis & glyph).astype(np.float32))
+        lfm, _ = nblur(fill, (ring & ~vis).astype(np.float32))
+        gain = np.clip((lfv + 0.01) / (lfm + 0.01), 0.25, 4.0)
+        dist = ndimage.distance_transform_edt(~vis)
+        band = ((dist > 0) & (dist < 30) & ring).astype(np.float32)
+        gs, db = nblur(gain, band)
+        gs = np.where(db[..., None] > 1e-3, gs, 1.0)
+        fill *= 1 + (gs - 1) * (np.exp(-dist / match) * (dv > 0.02))[..., None]
+        bw = cv2.GaussianBlur((ring & need & (OWN == target)).astype(np.float32), (0, 0), feather) * ring
+        return fill, bw.astype(np.float32)
+
+    bowl, bw = bowl_glass()
+    log('glass: bowl', int((bw > 0.5).sum()))
+
+    # 3. what is left: the group's mean glass by (depth below the outline, outline normal, height)
+    NS, S0, DS, NT, NV = 70, -MARG, 1.5, 24, 5
+    ytop, ybot = 286 - y0, 1123 - y0
+    vf = np.clip((np.arange(H) - ytop) / (ybot - ytop), 0, 1)[:, None] * (NV - 1) * np.ones((1, W))
+    sbf = np.clip((S - S0) / DS, 0, NS - 1.001)
+    tbf = (TH / (2 * np.pi) * NT) % NT
+    sb = np.round(sbf).astype(int).clip(0, NS - 1)
+    tb = np.round(tbf).astype(int) % NT
+    vb = np.round(vf).astype(int)
+    lut = np.zeros((2, NV, NS, NT, 3))
+    cnt = np.zeros((2, NV, NS, NT))
+    for g in (0, 1):
+        mk = donor & zone & (GRP == g)
+        for c in range(3):
+            np.add.at(lut[g, ..., c], (vb[mk], sb[mk], tb[mk]), clean[..., c][mk])
+        np.add.at(cnt[g], (vb[mk], sb[mk], tb[mk]), 1.0)
+
+    def sm(a, sv, s1, s2):
+        a = ndimage.gaussian_filter1d(a, sv, axis=0, mode='nearest')
+        a = ndimage.gaussian_filter1d(a, s1, axis=1, mode='nearest')
+        return ndimage.gaussian_filter1d(a, s2, axis=2, mode='wrap')
+
+    LUT = np.zeros_like(lut)
+    for g in (0, 1):
+        for sg in (0.8, 1.5, 3, 6, 12):
+            num = np.stack([sm(lut[g, ..., c], 0.6 + sg * 0.3, sg, sg) for c in range(3)], -1)
+            den = sm(cnt[g], 0.6 + sg * 0.3, sg, sg)
+            okb = (den > 4) & (LUT[g].sum(-1) == 0)
+            LUT[g][okb] = num[okb] / den[okb, None]
+    s0i = np.floor(sbf).astype(int)
+    fs = (sbf - s0i)[..., None]
+    s1i = np.minimum(s0i + 1, NS - 1)
+    t0i = np.floor(tbf).astype(int) % NT
+    ft = (tbf - np.floor(tbf))[..., None]
+    t1i = (t0i + 1) % NT
+    v0i = np.floor(vf).astype(int).clip(0, NV - 1)
+    fv = (vf - v0i)[..., None]
+    v1i = np.minimum(v0i + 1, NV - 1)
+    gg = np.maximum(GRP, 0)
+
+    def tri(v):
+        return ((LUT[gg, v, s0i, t0i] * (1 - ft) + LUT[gg, v, s0i, t1i] * ft) * (1 - fs)
+                + (LUT[gg, v, s1i, t0i] * (1 - ft) + LUT[gg, v, s1i, t1i] * ft) * fs)
+
+    pred = tri(v0i) * (1 - fv) + tri(v1i) * fv
+    synth = copied * cov[..., None] + np.maximum(pred, 0) * (1 - cov[..., None])
+    synth = synth * (1 - bw[..., None]) + bowl * bw[..., None]
+    wv = cv2.GaussianBlur(ndimage.binary_erosion(ok, iterations=4).astype(np.float32), (0, 0), 4.0)
+    glass = clean * wv[..., None] + synth * (1 - wv[..., None])
+    fade = (np.clip((S + MARG) / MARG, 0, 1) * zone)[..., None]
+    rgb = (np.clip(linear_to_srgb(glass * fade), 0, 1) * 255 + 0.5).astype(np.uint8)
+    im = Image.fromarray(rgb)
+    im.save(os.path.join(out_dir, 'letters-glass.webp'), quality=92, method=6)
+    im.save(os.path.join(out_dir, 'letters-glass.jpg'), quality=92, optimize=True, progressive=True)
+    syn = np.clip((1 - wv) * zone, 0, 1)
+    own = np.where(zone, OWN * 40, 255).astype(np.uint8)
+    aux = np.dstack([(syn * 255 + 0.5).astype(np.uint8), own, np.zeros_like(own)])
+    Image.fromarray(aux).resize((W // 2, H // 2), Image.NEAREST).save(os.path.join(out_dir, 'letters-glass-aux.png'), optimize=True)
+    if dbg:
+        im.resize((W // 2, H // 2), Image.LANCZOS).save(os.path.join(dbg, 'glass_half.png'))
+    log('glass written')
+    return dict(file='letters-glass.webp', fallback='letters-glass.jpg', aux='letters-glass-aux.png',
+                x0=0, y0=int(y0), width=int(W), height=int(H), auxScale=2)
 
 
-def tint_only(reference, out_dir):
-    """Regenerate letters-tint.png (and its meta entry) from an existing asset folder."""
+def glass_only(reference, person, out_dir, dbg=None):
+    """Regenerate the letter glass (and its meta entry) from an existing asset folder."""
     with open(os.path.join(out_dir, 'meta.json')) as f:
         meta = json.load(f)
     im = Image.open(reference).convert('RGB')
     W, H = im.size
-    ref_half = np.asarray(im.resize((W // 2, H // 2), Image.BOX)).astype(np.float64) / 255.0
-    L = np.asarray(Image.open(os.path.join(out_dir, meta['lettersMask']['file'])).convert('L')) > 127
-    P = np.asarray(Image.open(os.path.join(out_dir, meta['personMask']['file'])).convert('L')).astype(np.float64) / 255.0
-    meta['tint'] = build_tint(ref_half, L, P, meta['letters'], out_dir)
+    P = np.asarray(Image.open(person).convert('L').resize((W, H), Image.LANCZOS)).astype(np.float32) / 255.0
+    meta.pop('tint', None)
+    meta['glass'] = build_glass(np.asarray(im), P, meta['letters'], out_dir, dbg)
     with open(os.path.join(out_dir, 'meta.json'), 'w') as f:
         json.dump(meta, f, indent=1)
     log('meta updated')
@@ -586,11 +816,13 @@ def main():
     ap.add_argument('--out', default=os.path.join(here, '..', 'assets'))
     ap.add_argument('--debug', default=None)
     ap.add_argument('--seed', type=int, default=20261215)
-    ap.add_argument('--tint-only', action='store_true', help='only rebuild letters-tint.png in --out')
+    ap.add_argument('--glass-only', action='store_true', help='only rebuild the letter glass in --out')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    if a.tint_only:
-        tint_only(a.reference, a.out)
+    if a.glass_only:
+        if a.debug:
+            os.makedirs(a.debug, exist_ok=True)
+        glass_only(a.reference, a.person, a.out, a.debug)
         return
     if a.debug:
         os.makedirs(a.debug, exist_ok=True)
@@ -603,8 +835,8 @@ def main():
     person = P > 0.5
     log('reference', W, 'x', H, 'person coverage', round(float(person.mean()), 3))
 
-    # final frame (lossy but visually exact) + matte
-    im.save(os.path.join(a.out, 'reference.webp'), quality=94, method=6)
+    # final frame: lossless, so the last frame is the reference pixel for pixel (JPEG fallback) + matte
+    im.save(os.path.join(a.out, 'reference.webp'), lossless=True, quality=100, method=6)
     im.save(os.path.join(a.out, 'reference.jpg'), quality=94, optimize=True, progressive=True)
     pm = Image.fromarray((P * 255).astype(np.uint8)).resize((W // 2, H // 2), Image.LANCZOS)
     pm.save(os.path.join(a.out, 'person-mask.png'), optimize=True)
@@ -613,8 +845,7 @@ def main():
     lm = Image.fromarray((letter_mask * 255).astype(np.uint8)).resize((W // 2, H // 2), Image.LANCZOS)
     lm.save(os.path.join(a.out, 'letters-mask.png'), optimize=True)
     stage, head_info = build_regions(ref, P, letter_mask, a.debug)
-    tint_info = build_tint(np.asarray(im.resize((W // 2, H // 2), Image.BOX)).astype(np.float64) / 255.0,
-                           np.asarray(lm) > 127, np.asarray(pm).astype(np.float64) / 255.0, letters, a.out)
+    glass_info = build_glass(np.asarray(im), P, letters, a.out, a.debug)
     spawner = SpawnSampler(letter_mask, letters, rng)
 
     tiers = {}
@@ -637,7 +868,7 @@ def main():
         atlas=dict(file='letters-sdf.png', **atlas_info),
         letters=letters,
         calibration=calibrate_letters(ref, P, letters, letter_mask),
-        tint=tint_info,
+        glass=glass_info,
         stages=STAGES,
         particles=tiers,
         head=head_info,

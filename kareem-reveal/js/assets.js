@@ -1,7 +1,7 @@
 /*
  * Asset loading: geometry/calibration metadata, the reference frame, the letter
- * signed-distance and height atlases, the glass tint map, mattes and the particle
- * target records.
+ * signed-distance and height atlases, the letters' glass (the reference's own, hidden
+ * parts rebuilt) with its ownership map, mattes and the particle target records.
  */
 import { refToWorld } from './config.js';
 
@@ -110,7 +110,7 @@ export async function loadAssets(particleTier, onProgress = () => {}) {
   // progress: images count as fixed weights, the particle file by bytes
   const weights = { images: 0.45, particles: 0.55 };
   let imagesDone = 0;
-  const imageCount = 6;
+  const imageCount = 7;
   let particleFrac = 0;
   const report = () => onProgress(Math.min(1, (imagesDone / imageCount) * weights.images + particleFrac * weights.particles));
   const imgDone = () => {
@@ -118,11 +118,12 @@ export async function loadAssets(particleTier, onProgress = () => {}) {
     report();
   };
 
-  const [reference, atlas, heightAtlas, letterTint, personMask, lettersMask, pbuf] = await Promise.all([
+  const [reference, atlas, heightAtlas, glass, glassAux, personMask, lettersMask, pbuf] = await Promise.all([
     loadImage(useWebp ? meta.reference.file : meta.reference.fallback, imgDone),
     loadImage(meta.atlas.file, imgDone),
     loadImage(meta.atlas.heightFile, imgDone),
-    loadImage(meta.tint.file, imgDone),
+    loadImage(useWebp ? meta.glass.file : meta.glass.fallback, imgDone),
+    loadImage(meta.glass.aux, imgDone),
     loadImage(meta.personMask.file, imgDone),
     loadImage(meta.lettersMask.file, imgDone),
     fetchBuffer(pinfo.file, (got, total) => {
@@ -134,5 +135,5 @@ export async function loadAssets(particleTier, onProgress = () => {}) {
   report();
   const particles = decodeParticles(pbuf, meta.positionScale || 8);
   particles.step = pinfo.step;
-  return { meta, reference, atlas, heightAtlas, letterTint, personMask, lettersMask, particles };
+  return { meta, reference, atlas, heightAtlas, glass, glassAux, personMask, lettersMask, particles };
 }
